@@ -4,7 +4,10 @@ from django.contrib.auth.mixins import (
     PermissionRequiredMixin,
     UserPassesTestMixin,
 )
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect, reverse
+
+from apps.organizations.permissions import has_permission as user_has_permission
 
 
 class MembershipRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
@@ -29,7 +32,8 @@ class MembershipRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
 class TenantPermissionRequiredMixin(MembershipRequiredMixin, PermissionRequiredMixin):
     """View de organização com permissão explícita — negar por defeito.
 
-    A verificação usa `User.has_perm`, que resolve a matriz no tenant activo.
+    O `PermissionRequiredMixin` do Django chama `user.has_perms`, que o modelo de utilizador
+    não tem; a verificação é feita aqui contra a matriz no tenant activo.
     """
 
     permission_key = None
@@ -38,3 +42,15 @@ class TenantPermissionRequiredMixin(MembershipRequiredMixin, PermissionRequiredM
         if self.permission_key is None:
             raise TypeError(f"{self.__class__.__name__} tem de definir `permission_key`.")
         return (self.permission_key,)
+
+    def has_permission(self):
+        return all(
+            user_has_permission(self.request.user, key, self.request.membership)
+            for key in self.get_permission_required()
+        )
+
+    def handle_no_permission(self):
+        # Com organização activa e sem permissão → 403 (não é altura de escolher outra organização).
+        if self.request.user.is_authenticated and self.request.membership is not None:
+            raise PermissionDenied
+        return super().handle_no_permission()

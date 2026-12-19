@@ -1,0 +1,21 @@
+<li id="notification-{{ notification.pk }}" class="flex items-start gap-3 py-3">
+  <span class="mt-1.5 size-2 shrink-0 rounded-full {% if notification.is_read %}bg-border{% else %}bg-accent{% endif %}" aria-hidden="true"></span>
+  <div class="min-w-0 flex-1">
+    {% if notification.link %}
+      <a href="{{ notification.link }}" class="text-sm font-medium text-ink hover:text-primary hover:underline">{{ notification.title }}</a>
+    {% else %}
+      <p class="text-sm font-medium text-ink">{{ notification.title }}</p>
+    {% endif %}
+    {% if notification.body %}<p class="mt-0.5 text-sm text-muted">{{ notification.body }}</p>{% endif %}
+    <p class="mt-1 text-xs text-muted">
+      <time datetime="{{ notification.created_at|date:'c' }}">{{ notification.created_at|date:"d/m/Y H:i" }}</time>
+      {% if notification.is_read %}· Lida{% endif %}
+    </p>
+  </div>
+  {% if not notification.is_read %}
+    <form method="post" action="{% url 'notifications:read' notification.pk %}" hx-post="{% url 'notifications:read' notification.pk %}" hx-target="#notification-{{ notification.pk }}" hx-swap="outerHTML">
+      {% csrf_token %}
+      <button type="submit" class="text-xs font-medium text-primary hover:underline">Marcar como lida</button>
+    </form>
+  {% endif %}
+</li>

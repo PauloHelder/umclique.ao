@@ -1,16 +1,54 @@
-{% extends "base/auth.html" %}
-{% block title %}umclique{% endblock %}
+{% extends "base/dashboard_base.html" %}
+{% block title %}Dashboard — umclique{% endblock %}
 {% block content %}
-  <div class="card">
-    <h1>Bem-vindo ao umclique</h1>
-    <p class="lead">Organização activa: <strong>{{ request.organization.trading_name }}</strong></p>
-    <p style="color: var(--text-secondary)">
-      Estás autenticado como {{ request.user.email }} com o papel de {{ request.membership.role.name }}.
-    </p>
-    {# O dashboard da organização é implementado na Sprint 03. #}
-    <form method="post" action="{% url 'accounts:logout' %}">
-      {% csrf_token %}
-      <button type="submit" class="secondary">Terminar sessão</button>
-    </form>
+  {% include "components/layout/page_intro.html" with title="Dashboard" lead="Resumo da organização activa e da tua conta." %}
+
+  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    {% if show_members %}
+      {% include "components/data_display/stat_card.html" with title="Membros activos" value=active_members period="Com acesso à organização" icon="users" %}
+      {% include "components/data_display/stat_card.html" with title="Convites pendentes" value=invited_members period="Aguardam aceitação" icon="mail" %}
+    {% endif %}
+    {% include "components/data_display/stat_card.html" with title="Notificações por ler" value=unread_count period="Na tua conta" icon="bell" %}
+  </div>
+
+  <div class="mt-6 grid gap-4 lg:grid-cols-2">
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="cartao-organizacao">
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="cartao-organizacao" class="text-card-title font-semibold text-ink">Organização</h2>
+        {% if can_view_organization %}
+          <a href="{% url 'organizations:settings' %}" class="text-sm font-medium text-primary hover:underline">Editar dados</a>
+        {% endif %}
+      </div>
+      <dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">
+        <dt class="text-muted">Razão social</dt>
+        <dd class="font-medium text-ink">{{ organization.legal_name }}</dd>
+        <dt class="text-muted">NIF</dt>
+        <dd class="text-ink">{{ organization.nif|default:"Não indicado" }}</dd>
+        <dt class="text-muted">Estado</dt>
+        <dd>{% include "components/data_display/status_badge.html" with label=organization.get_status_display variant=organization.status_variant %}</dd>
+        <dt class="text-muted">País</dt>
+        <dd class="text-ink">{{ organization.country }}</dd>
+        <dt class="text-muted">Criada em</dt>
+        <dd class="text-ink">{{ organization.created_at|date:"d/m/Y" }}</dd>
+      </dl>
+    </section>
+
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="cartao-notificacoes">
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="cartao-notificacoes" class="text-card-title font-semibold text-ink">Notificações recentes</h2>
+        <a href="{% url 'notifications:list' %}" class="text-sm font-medium text-primary hover:underline">Ver todas</a>
+      </div>
+      {% if recent_notifications %}
+        <ul class="mt-2 divide-y divide-border">
+          {% for notification in recent_notifications %}
+            {% include "notifications/partials/item.html" %}
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="mt-4">
+          {% include "components/data_display/empty_state.html" with icon="inbox" title="Sem notificações" text="Quando houver novidades na tua conta, aparecem aqui." %}
+        </div>
+      {% endif %}
+    </section>
   </div>
 {% endblock %}

@@ -1,0 +1,7 @@
+{% comment %}Campo de formulário Django: label, widget, ajuda e erros. Parâmetro: field.{% endcomment %}
+<div class="space-y-1.5">
+  <label for="{{ field.id_for_label }}" class="block text-[13px] font-medium text-ink">{{ field.label }}</label>
+  {{ field }}
+  {% if field.help_text %}<p class="text-xs text-muted">{{ field.help_text }}</p>{% endif %}
+  {% for error in field.errors %}<p class="text-sm text-danger">{{ error }}</p>{% endfor %}
+</div>

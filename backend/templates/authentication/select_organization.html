@@ -1,24 +1,25 @@
 {% extends "base/auth.html" %}
 {% block title %}Escolher organização — umclique{% endblock %}
 {% block content %}
-  <div class="card">
-    <h1>Escolhe a organização</h1>
-    <p class="lead">Pertences a {{ memberships|length }} organizações.</p>
+  {% include "components/layout/page_intro.html" with title="Escolhe a organização" lead="Pertences a várias organizações. Escolhe com qual queres trabalhar nesta sessão." %}
 
-    {% if invalid %}<p class="alert alert--error">Essa organização não está disponível para a tua conta.</p>{% endif %}
+  {% if invalid %}
+    {% include "components/feedback/alert.html" with variant="error" text="Essa organização não está disponível para a tua conta." %}
+  {% endif %}
 
-    <ul class="list">
-      {% for membership in memberships %}
-        <li>
-          <span>{{ membership.organization.trading_name }}<br>
-            <small style="color: var(--text-secondary)">{{ membership.role.name }}</small></span>
-          <form method="post" action="{% url 'accounts:select_organization' %}">
-            {% csrf_token %}
-            <input type="hidden" name="organization" value="{{ membership.organization_id }}">
-            <button type="submit">Entrar</button>
-          </form>
-        </li>
-      {% endfor %}
-    </ul>
-  </div>
+  <ul class="divide-y divide-border">
+    {% for membership in memberships %}
+      <li class="flex items-center justify-between gap-4 py-4">
+        <div class="min-w-0">
+          <p class="truncate text-sm font-medium text-ink">{{ membership.organization.trading_name }}</p>
+          <p class="text-xs text-muted">{{ membership.role.name }}</p>
+        </div>
+        <form method="post" action="{% url 'accounts:select_organization' %}">
+          {% csrf_token %}
+          <input type="hidden" name="organization" value="{{ membership.organization_id }}">
+          {% include "components/buttons/button.html" with label="Entrar" variant="secondary" %}
+        </form>
+      </li>
+    {% endfor %}
+  </ul>
 {% endblock %}

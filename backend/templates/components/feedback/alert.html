@@ -1,0 +1,6 @@
+{% comment %}Alerta. Parâmetros: variant (success | warning | error | info), text.{% endcomment %}
+{% load ui_tags %}
+<div role="{% if variant == 'error' %}alert{% else %}status{% endif %}" class="flex items-start gap-2.5 rounded-lg px-3.5 py-3 text-sm {% if variant == 'success' %}bg-success-bg text-success{% elif variant == 'warning' %}bg-warning-bg text-warning{% elif variant == 'error' %}bg-danger-bg text-danger{% else %}bg-info-bg text-info{% endif %}">
+  {% if variant == 'success' %}{% icon "circle-check" "mt-0.5 size-4 shrink-0" %}{% elif variant == 'warning' %}{% icon "triangle-alert" "mt-0.5 size-4 shrink-0" %}{% elif variant == 'error' %}{% icon "circle-alert" "mt-0.5 size-4 shrink-0" %}{% else %}{% icon "info" "mt-0.5 size-4 shrink-0" %}{% endif %}
+  <p>{{ text }}</p>
+</div>

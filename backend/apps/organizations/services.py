@@ -7,6 +7,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.notifications.services import notify
 from apps.organizations.models import Membership, Organization, Role
 from apps.organizations.permissions import system_role
 from apps.tenants.context import tenant_context
@@ -103,7 +104,7 @@ def add_member(
     ou pertencer à própria organização."""
     if not role.is_system and role.organization_id != organization.pk:
         raise TenantMismatch("O papel pertence a outra organização.")
-    return Membership.objects.unscoped().create(
+    membership = Membership.objects.unscoped().create(
         tenant=organization.tenant,
         organization=organization,
         user=user,
@@ -112,3 +113,13 @@ def add_member(
         invited_by=invited_by,
         joined_at=timezone.now() if status == Membership.Status.ACTIVE else None,
     )
+    if membership.status == Membership.Status.ACTIVE:
+        notify(
+            tenant=organization.tenant,
+            user=user,
+            type="membership.added",
+            title=f"Foi adicionado a {organization.trading_name}",
+            body=f"Papel: {role.name}.",
+            link="/",
+        )
+    return membership

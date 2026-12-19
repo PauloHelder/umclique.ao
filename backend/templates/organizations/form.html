@@ -1,19 +1,16 @@
 {% extends "base/auth.html" %}
 {% block title %}Criar organização — umclique{% endblock %}
 {% block content %}
-  <div class="card">
-    <h1>Cria a tua organização</h1>
-    <p class="lead">A tua conta passa a ser proprietária (Owner) desta organização.</p>
+  {% include "components/layout/page_intro.html" with title="Cria a tua organização" lead="A tua conta passa a ser proprietária (Owner) desta organização." %}
 
-    {{ form.non_field_errors }}
-    <form method="post" action="{% url 'organizations:create' %}">
-      {% csrf_token %}
-      {% for field in form %}
-        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {{ field }}
-        {{ field.errors }}
-      {% endfor %}
-      <button type="submit">Criar organização</button>
-    </form>
-  </div>
+  <form method="post" action="{% url 'organizations:create' %}" class="space-y-5">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}
+      {% include "components/feedback/alert.html" with variant="error" text=error %}
+    {% endfor %}
+    {% for field in form %}
+      {% include "components/forms/field.html" with field=field %}
+    {% endfor %}
+    {% include "components/buttons/button.html" with label="Criar organização" full_width=True %}
+  </form>
 {% endblock %}

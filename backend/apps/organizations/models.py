@@ -156,6 +156,15 @@ class Organization(TenantModel):
     def __str__(self) -> str:
         return self.trading_name or self.legal_name
 
+    @property
+    def status_variant(self) -> str:
+        """Variante visual do estado (componente `status_badge`)."""
+        return {
+            self.Status.ACTIVE: "success",
+            self.Status.SUSPENDED: "warning",
+            self.Status.CANCELLED: "danger",
+        }.get(self.status, "neutral")
+
 
 class Membership(TenantModel):
     """Relação N:N entre utilizador e organização, com papel."""

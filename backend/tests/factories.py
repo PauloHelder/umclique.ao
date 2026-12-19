@@ -4,7 +4,11 @@ from dataclasses import dataclass
 
 from apps.accounts.models import User
 from apps.organizations.models import Membership
-from apps.organizations.services import add_member, create_organization
+from apps.organizations.services import (
+    ACTIVE_ORGANIZATION_SESSION_KEY,
+    add_member,
+    create_organization,
+)
 
 DEFAULT_PASSWORD = "Senha-forte-123"
 
@@ -47,6 +51,15 @@ def make_workspace(name: str, email: str | None = None, **fields) -> Workspace:
         owner=owner,
         membership=Membership.objects.unscoped().get(organization=organization, user=owner),
     )
+
+
+def open_session(client, user, workspace: Workspace):
+    """Sessão iniciada com a organização activa, como faria o login."""
+    client.force_login(user)
+    session = client.session
+    session[ACTIVE_ORGANIZATION_SESSION_KEY] = workspace.organization_id
+    session.save()
+    return client
 
 
 def add_user_to(workspace: Workspace, email: str, role_key: str, **kwargs) -> Membership:

@@ -1,0 +1,13 @@
+{% comment %}Menu lateral. `items` vem de apps/core/navigation.py já filtrado por permissões.
+Estado do menu em telemóvel: `sidebarOpen` (Alpine, definido em base/dashboard_base.html).{% endcomment %}
+<div x-cloak x-show="sidebarOpen" class="fixed inset-0 z-30 bg-ink/40 lg:hidden" @click="sidebarOpen = false" aria-hidden="true"></div>
+<aside id="menu-principal" x-cloak class="fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-primary text-white transition-transform duration-200 lg:static lg:translate-x-0" :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'" aria-label="Navegação principal">
+  <div class="flex h-16 items-center px-5">
+    <span class="text-lg font-semibold tracking-tight">umclique</span>
+  </div>
+  <nav class="flex-1 space-y-1 px-3 py-4">
+    {% for item in items %}
+      {% include "components/navigation/nav_item.html" %}
+    {% endfor %}
+  </nav>
+</aside>

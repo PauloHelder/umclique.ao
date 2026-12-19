@@ -1,0 +1,40 @@
+{% load ui_tags %}
+<header class="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-border bg-surface px-4 sm:gap-3 sm:px-6">
+  <button type="button" class="inline-flex size-10 items-center justify-center rounded-lg text-ink hover:bg-accent-light lg:hidden" @click="sidebarOpen = !sidebarOpen" :aria-expanded="sidebarOpen.toString()" aria-controls="menu-principal">
+    {% icon "menu" %}
+    <span class="sr-only">Abrir menu</span>
+  </button>
+
+  <p class="min-w-0 flex-1 truncate text-sm font-medium text-ink">{{ request.organization.trading_name }}</p>
+
+  {% if organization_count > 1 %}
+    <a href="{% url 'accounts:select_organization' %}" class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-accent-light">
+      {% icon "arrow-left-right" "size-4" %}
+      <span class="hidden sm:inline">Trocar organização</span>
+    </a>
+  {% endif %}
+
+  {% include "components/layout/notification_bell.html" %}
+
+  <div class="relative" x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false">
+    <button type="button" class="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm text-ink hover:bg-accent-light" @click="open = !open" :aria-expanded="open.toString()" aria-haspopup="menu">
+      {% icon "user-round" "size-4" %}
+      <span class="hidden max-w-48 truncate md:inline">{{ user.email }}</span>
+      {% icon "chevron-down" "size-4" %}
+      <span class="sr-only">Menu da conta</span>
+    </button>
+    <div x-cloak x-show="open" x-transition.opacity class="absolute right-0 z-30 mt-2 w-64 rounded-xl border border-border bg-surface p-2 shadow-dropdown" role="menu">
+      <div class="px-3 py-2">
+        <p class="truncate text-sm font-medium text-ink">{{ user.email }}</p>
+        <p class="text-xs text-muted">{{ request.membership.role.name }}</p>
+      </div>
+      <form method="post" action="{% url 'accounts:logout' %}">
+        {% csrf_token %}
+        <button type="submit" role="menuitem" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-accent-light">
+          {% icon "log-out" "size-4" %}
+          Terminar sessão
+        </button>
+      </form>
+    </div>
+  </div>
+</header>

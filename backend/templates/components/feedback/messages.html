@@ -1,0 +1,7 @@
+{% if messages %}
+  <div class="mb-6 space-y-3">
+    {% for message in messages %}
+      {% include "components/feedback/alert.html" with variant=message.tags text=message %}
+    {% endfor %}
+  </div>
+{% endif %}

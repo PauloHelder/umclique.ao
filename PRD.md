@@ -1554,7 +1554,7 @@ Objectivo: construir uma base SaaS funcional e o primeiro produto comercializáv
 - Dashboard sem dados fictícios.
 - Layout responsivo.
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ### SPRINT 04 — CRM Core
 

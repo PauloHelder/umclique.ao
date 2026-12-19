@@ -1,0 +1,9 @@
+{% comment %}Sino de notificações. Com `oob=True` (resposta HTMX) actualiza o contador sem recarregar a página.{% endcomment %}
+{% load ui_tags %}
+<a id="notification-bell" href="{% url 'notifications:list' %}" class="relative inline-flex size-10 items-center justify-center rounded-lg text-ink hover:bg-accent-light"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% icon "bell" %}
+  {% if unread_count %}
+    <span class="absolute -top-0.5 -right-0.5 flex min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] leading-5 font-semibold text-white">{{ unread_count }}</span>
+  {% endif %}
+  <span class="sr-only">Notificações{% if unread_count %}, {{ unread_count }} por ler{% endif %}</span>
+</a>

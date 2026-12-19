@@ -35,7 +35,13 @@ THIRD_PARTY_APPS = [
     "rest_framework.authtoken",
 ]
 # A ordem importa: tenants → accounts → organizations (dependências nessa ordem).
-LOCAL_APPS = ["apps.core", "apps.tenants", "apps.accounts", "apps.organizations"]
+LOCAL_APPS = [
+    "apps.core",
+    "apps.tenants",
+    "apps.accounts",
+    "apps.organizations",
+    "apps.notifications",
+]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 

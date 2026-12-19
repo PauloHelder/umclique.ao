@@ -29,6 +29,16 @@ class OrganizationForm(forms.ModelForm):
             "segment",
             "website",
         ]
+        labels = {
+            "legal_name": "Razão social",
+            "nif": "NIF",
+            "email": "Email",
+            "phone": "Telefone",
+            "address": "Morada",
+            "country": "País (código ISO)",
+            "segment": "Sector",
+            "website": "Website",
+        }
         widgets = {
             "legal_name": forms.TextInput(attrs={"autofocus": True}),
             "country": forms.TextInput(attrs={"placeholder": "AO"}),
@@ -38,7 +48,7 @@ class OrganizationForm(forms.ModelForm):
         return self.cleaned_data.get("trading_name") or self.cleaned_data.get("legal_name")
 
     def clean_nif(self):
-        nif = self.cleaned_data.get("nif", "").strip()
+        nif = (self.cleaned_data.get("nif") or "").strip()
         return nif or None
 
     def clean_phone(self):

@@ -1,0 +1,14 @@
+{% extends "base/base.html" %}
+{% load ui_tags %}
+{% block body %}
+  <div class="flex min-h-screen" x-data="{ sidebarOpen: false }" @keydown.escape.window="sidebarOpen = false">
+    {% sidebar %}
+    <div class="flex min-w-0 flex-1 flex-col">
+      {% topbar %}
+      <main id="conteudo" class="flex-1 p-4 sm:p-6 lg:p-8">
+        {% include "components/feedback/messages.html" %}
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+{% endblock %}

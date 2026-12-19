@@ -1,0 +1,22 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Notificações — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Notificações" lead="Novidades na tua conta e na organização activa." %}
+
+  {% if unread_count %}
+    <form method="post" action="{% url 'notifications:read_all' %}" class="mb-4">
+      {% csrf_token %}
+      {% include "components/buttons/button.html" with label="Marcar todas como lidas" variant="secondary" %}
+    </form>
+  {% endif %}
+
+  {% if notifications %}
+    <ul class="divide-y divide-border rounded-xl border border-border bg-surface px-5 shadow-card">
+      {% for notification in notifications %}
+        {% include "notifications/partials/item.html" %}
+      {% endfor %}
+    </ul>
+  {% else %}
+    {% include "components/data_display/empty_state.html" with icon="inbox" title="Sem notificações" text="Quando houver novidades na tua conta, aparecem aqui." %}
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "base/auth.html" %}
+{% block title %}Acesso negado — umclique{% endblock %}
+{% block content %}
+  {% url 'core:home' as home_url %}
+  {% include "components/layout/page_intro.html" with title="Acesso negado" lead="A tua conta não tem permissão para esta acção na organização activa." %}
+  <div class="mt-6">
+    {% include "components/buttons/button.html" with label="Voltar ao dashboard" href=home_url variant="secondary" full_width=True %}
+  </div>
+{% endblock %}

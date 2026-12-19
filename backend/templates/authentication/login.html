@@ -1,30 +1,27 @@
 {% extends "base/auth.html" %}
 {% block title %}Entrar — umclique{% endblock %}
 {% block content %}
-  <div class="card">
-    <h1>Entrar no umclique</h1>
-    <p class="lead">Usa o email e a palavra-passe da tua conta.</p>
+  {% include "components/layout/page_intro.html" with title="Entrar no umclique" lead="Usa o email e a palavra-passe da tua conta." %}
 
-    {% if throttled %}
-      <p class="alert alert--error">Demasiadas tentativas falhadas. Aguarda alguns minutos e volta a tentar.</p>
-    {% endif %}
-    {% if form.non_field_errors %}<ul class="errorlist">{{ form.non_field_errors }}</ul>{% endif %}
-    {% if next %}
-      <p class="alert alert--error">Inicia sessão para continuar.</p>
-    {% endif %}
+  {% if throttled %}
+    {% include "components/feedback/alert.html" with variant="error" text="Demasiadas tentativas falhadas. Aguarda alguns minutos e volta a tentar." %}
+  {% endif %}
+  {% for error in form.non_field_errors %}
+    {% include "components/feedback/alert.html" with variant="error" text=error %}
+  {% endfor %}
+  {% if next %}
+    {% include "components/feedback/alert.html" with variant="info" text="Inicia sessão para continuar." %}
+  {% endif %}
 
-    <form method="post" action="{% url 'accounts:login' %}">
-      {% csrf_token %}
-      <input type="hidden" name="next" value="{{ next }}">
-      <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
-      {{ form.username }}
-      {{ form.username.errors }}
-      <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
-      {{ form.password }}
-      {{ form.password.errors }}
-      <button type="submit">Entrar</button>
-    </form>
+  <form method="post" action="{% url 'accounts:login' %}" class="space-y-5">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    {% include "components/forms/field.html" with field=form.username %}
+    {% include "components/forms/field.html" with field=form.password %}
+    {% include "components/buttons/button.html" with label="Entrar" full_width=True %}
+  </form>
 
-    <footer><a href="{% url 'accounts:password_reset' %}">Esqueceste a palavra-passe?</a></footer>
-  </div>
+  <p class="mt-6 text-center text-sm">
+    <a href="{% url 'accounts:password_reset' %}" class="font-medium text-primary hover:underline">Esqueceste a palavra-passe?</a>
+  </p>
 {% endblock %}

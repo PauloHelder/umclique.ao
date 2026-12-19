@@ -4,6 +4,7 @@
 - `degraded`  → core operacional, worker Celery sem resposta (HTTP 200)
 - `ok`        → tudo operacional (HTTP 200)
 """
+
 import logging
 
 from django.core.cache import cache
@@ -11,7 +12,10 @@ from django.db import connections
 from django.http import HttpRequest, JsonResponse
 from django.views.generic import TemplateView
 
-from apps.organizations.mixins import MembershipRequiredMixin
+from apps.notifications.services import recent_notifications, unread_count
+from apps.organizations.mixins import TenantPermissionRequiredMixin
+from apps.organizations.models import Membership
+from apps.organizations.permissions import has_permission
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +65,28 @@ def health(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"status": status, "db": db, "redis": redis, "celery": celery}, status=code)
 
 
-class HomeView(MembershipRequiredMixin, TemplateView):
-    """Página inicial da área da organização. O dashboard chega na Sprint 03."""
+class HomeView(TenantPermissionRequiredMixin, TemplateView):
+    """Dashboard inicial. Só mostra números reais da organização activa — nunca dados fictícios."""
 
     template_name = "core/home.html"
+    permission_key = "analytics.dashboard"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user, membership = self.request.user, self.request.membership
+        show_members = has_permission(user, "members.view", membership)
+        memberships = Membership.objects.all()
+        context.update(
+            organization=self.request.organization,
+            show_members=show_members,
+            active_members=memberships.filter(status=Membership.Status.ACTIVE).count()
+            if show_members
+            else 0,
+            invited_members=memberships.filter(status=Membership.Status.INVITED).count()
+            if show_members
+            else 0,
+            can_view_organization=has_permission(user, "tenant.view", membership),
+            unread_count=unread_count(user),
+            recent_notifications=recent_notifications(user),
+        )
+        return context
