@@ -1,4 +1,4 @@
-"""Verificação de estado dos serviços (API_SPECIFICATION.md §2.4).
+"""Verificação de estado dos serviços (API_SPECIFICATION.md §2.4) e entrada da aplicação.
 
 - `down`      → base de dados ou Redis indisponíveis (HTTP 503)
 - `degraded`  → core operacional, worker Celery sem resposta (HTTP 200)
@@ -9,6 +9,9 @@ import logging
 from django.core.cache import cache
 from django.db import connections
 from django.http import HttpRequest, JsonResponse
+from django.views.generic import TemplateView
+
+from apps.organizations.mixins import MembershipRequiredMixin
 
 logger = logging.getLogger(__name__)
 
@@ -56,3 +59,9 @@ def health(request: HttpRequest) -> JsonResponse:
         status, code = "ok", 200
 
     return JsonResponse({"status": status, "db": db, "redis": redis, "celery": celery}, status=code)
+
+
+class HomeView(MembershipRequiredMixin, TemplateView):
+    """Página inicial da área da organização. O dashboard chega na Sprint 03."""
+
+    template_name = "core/home.html"

@@ -1,0 +1,16 @@
+{% extends "base/auth.html" %}
+{% block title %}umclique{% endblock %}
+{% block content %}
+  <div class="card">
+    <h1>Bem-vindo ao umclique</h1>
+    <p class="lead">Organização activa: <strong>{{ request.organization.trading_name }}</strong></p>
+    <p style="color: var(--text-secondary)">
+      Estás autenticado como {{ request.user.email }} com o papel de {{ request.membership.role.name }}.
+    </p>
+    {# O dashboard da organização é implementado na Sprint 03. #}
+    <form method="post" action="{% url 'accounts:logout' %}">
+      {% csrf_token %}
+      <button type="submit" class="secondary">Terminar sessão</button>
+    </form>
+  </div>
+{% endblock %}

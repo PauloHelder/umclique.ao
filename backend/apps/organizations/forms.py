@@ -1,0 +1,54 @@
+"""Formulários de organização (interface web)."""
+import re
+
+from django import forms
+
+from apps.organizations.models import Organization
+
+# Telefone normalizado E.164 (PRD 3.1)
+PHONE_RE = re.compile(r"^\+[1-9]\d{7,14}$")
+
+
+class OrganizationForm(forms.ModelForm):
+    """Autocadastro / dados da organização."""
+
+    trading_name = forms.CharField(max_length=150, required=False, label="Nome comercial")
+    # Sem esquema no input, assumir https (Django 5.2 deprecia a setting global).
+    website = forms.URLField(required=False, assume_scheme="https", label="Website")
+
+    class Meta:
+        model = Organization
+        fields = [
+            "legal_name",
+            "trading_name",
+            "nif",
+            "email",
+            "phone",
+            "address",
+            "country",
+            "segment",
+            "website",
+        ]
+        widgets = {
+            "legal_name": forms.TextInput(attrs={"autofocus": True}),
+            "country": forms.TextInput(attrs={"placeholder": "AO"}),
+        }
+
+    def clean_trading_name(self):
+        return self.cleaned_data.get("trading_name") or self.cleaned_data.get("legal_name")
+
+    def clean_nif(self):
+        nif = self.cleaned_data.get("nif", "").strip()
+        return nif or None
+
+    def clean_phone(self):
+        phone = self.cleaned_data.get("phone", "").replace(" ", "")
+        if phone and not PHONE_RE.match(phone):
+            raise forms.ValidationError("Indica o telefone no formato internacional, ex.: +244923456789.")
+        return phone
+
+    def clean_country(self):
+        country = self.cleaned_data.get("country", "").strip().upper()
+        if not (len(country) == 2 and country.isalpha()):
+            raise forms.ValidationError("Indica o país pelo código ISO de duas letras, ex.: AO.")
+        return country

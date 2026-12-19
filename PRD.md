@@ -1532,7 +1532,7 @@ Objectivo: construir uma base SaaS funcional e o primeiro produto comercializáv
 - Os dados de diferentes organizações não podem ser acedidos entre si.
 - Testes automatizados validam o isolamento.
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ### SPRINT 03 — Core Dashboard & Design System
 

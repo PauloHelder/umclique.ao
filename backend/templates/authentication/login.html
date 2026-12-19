@@ -1,0 +1,30 @@
+{% extends "base/auth.html" %}
+{% block title %}Entrar — umclique{% endblock %}
+{% block content %}
+  <div class="card">
+    <h1>Entrar no umclique</h1>
+    <p class="lead">Usa o email e a palavra-passe da tua conta.</p>
+
+    {% if throttled %}
+      <p class="alert alert--error">Demasiadas tentativas falhadas. Aguarda alguns minutos e volta a tentar.</p>
+    {% endif %}
+    {% if form.non_field_errors %}<ul class="errorlist">{{ form.non_field_errors }}</ul>{% endif %}
+    {% if next %}
+      <p class="alert alert--error">Inicia sessão para continuar.</p>
+    {% endif %}
+
+    <form method="post" action="{% url 'accounts:login' %}">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
+      {{ form.username }}
+      {{ form.username.errors }}
+      <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+      {{ form.password }}
+      {{ form.password.errors }}
+      <button type="submit">Entrar</button>
+    </form>
+
+    <footer><a href="{% url 'accounts:password_reset' %}">Esqueceste a palavra-passe?</a></footer>
+  </div>
+{% endblock %}

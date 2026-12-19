@@ -2,5 +2,12 @@ target-version = "py313"
 line-length = 100
 extend-exclude = ["staticfiles", ".venv"]
 
+[lint]
+ignore = [
+    # Falso positivo em Django/DRF: `Meta`, `permission_classes`, `fields`, ... são
+    # atributos de classe mutáveis por convenção do framework.
+    "RUF012",
+]
+
 [format]
 quote-style = "double"

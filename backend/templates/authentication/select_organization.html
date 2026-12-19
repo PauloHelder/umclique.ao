@@ -1,0 +1,24 @@
+{% extends "base/auth.html" %}
+{% block title %}Escolher organização — umclique{% endblock %}
+{% block content %}
+  <div class="card">
+    <h1>Escolhe a organização</h1>
+    <p class="lead">Pertences a {{ memberships|length }} organizações.</p>
+
+    {% if invalid %}<p class="alert alert--error">Essa organização não está disponível para a tua conta.</p>{% endif %}
+
+    <ul class="list">
+      {% for membership in memberships %}
+        <li>
+          <span>{{ membership.organization.trading_name }}<br>
+            <small style="color: var(--text-secondary)">{{ membership.role.name }}</small></span>
+          <form method="post" action="{% url 'accounts:select_organization' %}">
+            {% csrf_token %}
+            <input type="hidden" name="organization" value="{{ membership.organization_id }}">
+            <button type="submit">Entrar</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endblock %}
