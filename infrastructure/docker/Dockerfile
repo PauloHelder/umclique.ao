@@ -16,7 +16,10 @@ RUN pip install --no-cache-dir -r requirements/${REQUIREMENTS}
 
 COPY backend/ .
 
-RUN mkdir -p staticfiles media && chown -R umclique:umclique /app
+RUN mkdir -p staticfiles media \
+    && find /app -type f -exec chmod 644 {} + \
+    && find /app -type d -exec chmod 755 {} + \
+    && chown -R umclique:umclique /app
 
 USER umclique
 

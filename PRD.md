@@ -1509,7 +1509,7 @@ Objectivo: construir uma base SaaS funcional e o primeiro produto comercializáv
 - Testes iniciais executáveis.
 - Configuração de desenvolvimento separada da produção.
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ### SPRINT 02 — Authentication & Multi-tenancy
 

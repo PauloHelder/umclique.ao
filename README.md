@@ -49,6 +49,8 @@ pytest
 
 Os testes precisam do PostgreSQL e do Redis a correr (`docker compose up -d db redis`).
 
+Corre o `ruff` no host ou no CI, não dentro dos contentores do Compose no Windows: a montagem do volume marca todos os ficheiros como executáveis e o ruff acusa `EXE002` em todos eles.
+
 ## Ambientes
 
 | Ambiente | Settings | Uso |
