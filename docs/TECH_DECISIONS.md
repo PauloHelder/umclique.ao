@@ -68,12 +68,12 @@ Django Templates + HTMX + Alpine.js + Tailwind CSS + Design System próprio. Sem
 
 ### TD-08 — Armazenamento de ficheiros — `pendente (produção)`
 
-- **Development:** MinIO via Docker Compose (API S3).
-- **Produção:** provedor S3-compatível a escolher — opções: Cloudflare R2 (sem egress fees), Wasabi, AWS S3. Decisão até Sprint 09 (uploads de KB) — afecta `DATABASE_DESIGN` em nada (campo `URL` genérico).
+- **Development:** serviço S3-compatível local a definir — as imagens `minio/minio` (Docker Hub) e `quay.io/minio/minio` não estavam acessíveis em Dez/2026 (pull negado); ficar fora do `docker-compose.yml` até ser escolhida uma alternativa.
+- **Produção:** provedor S3-compatível a escolher — opções: Cloudflare R2 (sem egress fees), Wasabi, AWS S3. Decisão até Sprint 02/09 (uploads de ficheiros) — não afecta o esquema de dados (campo `URL` genérico).
 
 ### TD-09 — Infraestrutura — `aprovada`
 
-- **Local:** Docker Compose (web, worker, beat, db, redis, minio, mailhog para testar emails).
+- **Local:** Docker Compose (web, worker, beat, db, redis, mailhog para testar emails; S3 local fica pendente — TD-08).
 - **Produção:** Easypanel (PRD 9.2) — serviços web/worker/scheduler separados.
 - **Staging:** ver Parte 2.
 
@@ -168,8 +168,9 @@ Nomes fixos desde o início — renomear variáveis depois é ruptura em todos o
 | redis | redis:7 | 6379 |
 | worker | mesma app, `celery worker` | — |
 | beat | mesma app, `celery beat` | — |
-| minio | minio/minio | 9000/9001 |
 | mailhog | mailhog/mailhog | 8025 (UI) |
+
+> S3 local: a definir (TD-08).
 
 ---
 

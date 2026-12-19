@@ -1265,6 +1265,11 @@ umclique/
 
         manage.py
 
+        tests/
+            test_health.py
+            test_tasks.py
+            test_settings.py
+
     frontend-assets/
         src/
             css/
@@ -1286,10 +1291,9 @@ umclique/
         UI_COMPONENTS.md
         CHANGELOG.md
 
-    tests/
-
     PRD.md
     DESIGN_SYSTEM.md
+    README.md
     docker-compose.yml
     .env.example
     .gitignore
