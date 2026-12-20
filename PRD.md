@@ -1878,7 +1878,7 @@ Objectivo: transformar o umclique num SaaS comercialmente gerível.
 - Backups activos.
 - Procedimento de recuperação documentado.
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ## RISCOS E DEPENDÊNCIAS DO ROADMAP
 
