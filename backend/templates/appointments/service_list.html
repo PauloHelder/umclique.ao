@@ -1,0 +1,63 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Serviços — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Serviços" lead="Serviços disponíveis nas marcações, com duração e preço." %}
+  {% include "appointments/_tabs.html" %}
+
+  <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <span class="text-sm text-muted tabular-nums">{{ services|length }} serviço(s)</span>
+    {% if can_manage_services %}
+      {% url 'appointments:service_create' as create_url %}
+      {% include "components/buttons/button.html" with label="Novo serviço" href=create_url %}
+    {% endif %}
+  </div>
+
+  {% if services %}
+    <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+      <table class="min-w-full divide-y divide-border text-sm">
+        <thead class="bg-background/60 text-left text-xs uppercase tracking-wide text-muted">
+          <tr>
+            <th scope="col" class="px-4 py-3 font-medium">Serviço</th>
+            <th scope="col" class="px-4 py-3 font-medium">Duração</th>
+            <th scope="col" class="px-4 py-3 font-medium">Preço</th>
+            <th scope="col" class="px-4 py-3 font-medium">Ordem</th>
+            <th scope="col" class="px-4 py-3 font-medium">Estado</th>
+            {% if can_manage_services %}<th scope="col" class="px-4 py-3 font-medium"><span class="sr-only">Acções</span></th>{% endif %}
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border">
+          {% for service in services %}
+            <tr class="hover:bg-background/50">
+              <td class="px-4 py-3">
+                <p class="font-medium text-ink">{{ service.name }}</p>
+                {% if service.description %}<p class="mt-0.5 line-clamp-1 text-xs text-muted">{{ service.description }}</p>{% endif %}
+              </td>
+              <td class="whitespace-nowrap px-4 py-3 tabular-nums text-ink">{{ service.duration_minutes }} min</td>
+              <td class="whitespace-nowrap px-4 py-3 tabular-nums text-ink">{% if service.price is not None %}{{ service.price }} Kz{% else %}—{% endif %}</td>
+              <td class="whitespace-nowrap px-4 py-3 tabular-nums text-ink">{{ service.position }}</td>
+              <td class="whitespace-nowrap px-4 py-3">{% include "components/data_display/status_badge.html" with label=service.status_variant|yesno:"Activo,Inactivo" variant=service.status_variant %}</td>
+              {% if can_manage_services %}
+                <td class="whitespace-nowrap px-4 py-3 text-right">
+                  <div class="flex items-center justify-end gap-2">
+                    <a href="{% url 'appointments:service_update' service.pk %}" class="text-sm font-medium text-primary hover:underline">Editar</a>
+                    <form method="post" action="{% url 'appointments:service_delete' service.pk %}">
+                      {% csrf_token %}
+                      <button type="submit" class="text-sm font-medium text-danger hover:underline">Eliminar</button>
+                    </form>
+                  </div>
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {% if can_manage_services %}
+      {% url 'appointments:service_create' as create_url %}
+      {% include "components/data_display/empty_state.html" with icon="calendar" title="Sem serviços" text="Cria o primeiro serviço para começar a agendar marcações." action_label="Novo serviço" action_href=create_url %}
+    {% else %}
+      {% include "components/data_display/empty_state.html" with icon="calendar" title="Sem serviços" text="Ainda não existem serviços nesta organização." %}
+    {% endif %}
+  {% endif %}
+{% endblock %}

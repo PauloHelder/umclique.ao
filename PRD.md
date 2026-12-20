@@ -1680,7 +1680,7 @@ Objectivo: tornar a plataforma capaz de gerir operações empresariais sem depen
 - Enviar notificações de acordo com as regras.
 - Permitir consulta de agenda.
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ### SPRINT 09 — Knowledge Base & AI Agents
 

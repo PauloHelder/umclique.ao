@@ -1,0 +1,76 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Disponibilidade — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Disponibilidade" lead="Regras semanais de horário por profissional, com validade opcional." %}
+  {% include "appointments/_tabs.html" %}
+
+  <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <form method="get" action="{% url 'appointments:availability_list' %}" class="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface p-4 shadow-card">
+      <div>
+        <label for="disp-professional" class="mb-1 block text-[13px] font-medium text-ink">Profissional</label>
+        <select id="disp-professional" name="professional" class="min-w-48">
+          <option value="">Todos os profissionais</option>
+          {% for professional in professionals %}
+            <option value="{{ professional.pk }}"{% if selected_professional == professional.pk|stringformat:"s" %} selected{% endif %}>{{ professional.full_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% include "components/buttons/button.html" with label="Filtrar" variant="secondary" %}
+      <a href="{% url 'appointments:availability_list' %}" class="text-sm font-medium text-muted hover:text-ink hover:underline">Limpar filtros</a>
+    </form>
+    {% if can_manage_availability %}
+      <a href="{% url 'appointments:availability_create' %}{% if selected_professional %}?professional={{ selected_professional }}{% endif %}" class="inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-primary-hover transition hover:brightness-95">Nova disponibilidade</a>
+    {% endif %}
+  </div>
+
+  {% if availabilities %}
+    <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+      <table class="min-w-full divide-y divide-border text-sm">
+        <thead class="bg-background/60 text-left text-xs uppercase tracking-wide text-muted">
+          <tr>
+            <th scope="col" class="px-4 py-3 font-medium">Profissional</th>
+            <th scope="col" class="px-4 py-3 font-medium">Dia</th>
+            <th scope="col" class="px-4 py-3 font-medium">Horário</th>
+            <th scope="col" class="px-4 py-3 font-medium">Validade</th>
+            <th scope="col" class="px-4 py-3 font-medium">Estado</th>
+            {% if can_manage_availability %}<th scope="col" class="px-4 py-3 font-medium"><span class="sr-only">Acções</span></th>{% endif %}
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border">
+          {% for availability in availabilities %}
+            <tr class="hover:bg-background/50">
+              <td class="px-4 py-3 font-medium text-ink">{{ availability.professional.full_name }}</td>
+              <td class="px-4 py-3 text-ink">{{ availability.get_weekday_display }}</td>
+              <td class="whitespace-nowrap px-4 py-3 tabular-nums text-ink">{{ availability.start_time|time:"H:i" }}–{{ availability.end_time|time:"H:i" }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-ink">
+                {% if availability.valid_from or availability.valid_to %}
+                  {{ availability.valid_from|date:"d/m/Y"|default:"—" }} a {{ availability.valid_to|date:"d/m/Y"|default:"—" }}
+                {% else %}
+                  Sempre
+                {% endif %}
+              </td>
+              <td class="whitespace-nowrap px-4 py-3">{% include "components/data_display/status_badge.html" with label=availability.status_variant|yesno:"Activa,Inactiva" variant=availability.status_variant %}</td>
+              {% if can_manage_availability %}
+                <td class="whitespace-nowrap px-4 py-3 text-right">
+                  <div class="flex items-center justify-end gap-2">
+                    <a href="{% url 'appointments:availability_update' availability.pk %}" class="text-sm font-medium text-primary hover:underline">Editar</a>
+                    <form method="post" action="{% url 'appointments:availability_delete' availability.pk %}">
+                      {% csrf_token %}
+                      <button type="submit" class="text-sm font-medium text-danger hover:underline">Eliminar</button>
+                    </form>
+                  </div>
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {% if can_manage_availability %}
+      <a href="{% url 'appointments:availability_create' %}" class="inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-primary-hover transition hover:brightness-95">Nova disponibilidade</a>
+    {% else %}
+      {% include "components/data_display/empty_state.html" with icon="clock" title="Sem disponibilidade" text="Ainda não existem regras de disponibilidade configuradas." %}
+    {% endif %}
+  {% endif %}
+{% endblock %}

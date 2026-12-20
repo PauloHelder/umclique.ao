@@ -1,0 +1,8 @@
+<div class="mb-5 flex flex-wrap items-center gap-2 border-b border-border" role="navigation" aria-label="Secções de Marcações">
+  {% if can_view_appointments %}
+    <a href="{% url 'appointments:agenda' %}" class="rounded-lg px-3 py-2 text-sm font-medium transition {% if active_tab == 'agenda' %}bg-accent-light text-primary{% else %}text-muted hover:text-ink{% endif %}"{% if active_tab == 'agenda' %} aria-current="page"{% endif %}>Agenda</a>
+    <a href="{% url 'appointments:service_list' %}" class="rounded-lg px-3 py-2 text-sm font-medium transition {% if active_tab == 'services' %}bg-accent-light text-primary{% else %}text-muted hover:text-ink{% endif %}"{% if active_tab == 'services' %} aria-current="page"{% endif %}>Serviços</a>
+    <a href="{% url 'appointments:professional_list' %}" class="rounded-lg px-3 py-2 text-sm font-medium transition {% if active_tab == 'professionals' %}bg-accent-light text-primary{% else %}text-muted hover:text-ink{% endif %}"{% if active_tab == 'professionals' %} aria-current="page"{% endif %}>Profissionais</a>
+    <a href="{% url 'appointments:availability_list' %}" class="rounded-lg px-3 py-2 text-sm font-medium transition {% if active_tab == 'availability' %}bg-accent-light text-primary{% else %}text-muted hover:text-ink{% endif %}"{% if active_tab == 'availability' %} aria-current="page"{% endif %}>Disponibilidade</a>
+  {% endif %}
+</div>

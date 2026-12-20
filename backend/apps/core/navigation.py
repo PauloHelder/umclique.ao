@@ -29,6 +29,13 @@ NAVIGATION = (
     NavItem("Leads", "crm:lead_list", "target", "leads.view"),
     NavItem("Tarefas", "crm:task_list", "list-todo", "tasks.view"),
     NavItem(
+        "Marcações",
+        "appointments:agenda",
+        "calendar",
+        "appointments.view",
+        active_prefix="appointments:",
+    ),
+    NavItem(
         "WhatsApp",
         "whatsapp:index",
         "message-circle",

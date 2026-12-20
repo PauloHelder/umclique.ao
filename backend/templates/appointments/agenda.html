@@ -1,0 +1,96 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Marcações — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Marcações" lead="Agenda diária e semanal, serviços, profissionais e disponibilidade." %}
+  {% include "appointments/_tabs.html" %}
+
+  <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{{ prev_url }}" class="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-primary hover:bg-accent-light">Anterior</a>
+      <a href="{{ today_url }}" class="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-primary hover:bg-accent-light">Hoje</a>
+      <a href="{{ next_url }}" class="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-primary hover:bg-accent-light">Seguinte</a>
+      <span class="ml-2 text-sm font-medium text-ink">
+        {% if period == "week" %}{{ start_date|date:"d/m/Y" }} a {{ end_date|date:"d/m/Y" }}{% else %}{{ start_date|date:"d/m/Y" }}{% endif %}
+      </span>
+    </div>
+    {% if can_manage_appointments %}
+      {% url 'appointments:appointment_create' as create_url %}
+      {% include "components/buttons/button.html" with label="Nova marcação" href=create_url %}
+    {% endif %}
+  </div>
+
+  <form method="get" action="{% url 'appointments:agenda' %}" class="mb-5 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface p-4 shadow-card">
+    <div>
+      <label for="agenda-date" class="mb-1 block text-[13px] font-medium text-ink">Data</label>
+      <input id="agenda-date" type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+    </div>
+    <div>
+      <label for="agenda-view" class="mb-1 block text-[13px] font-medium text-ink">Vista</label>
+      <select id="agenda-view" name="view" class="min-w-36">
+        <option value="day"{% if period == "day" %} selected{% endif %}>Diária</option>
+        <option value="week"{% if period == "week" %} selected{% endif %}>Semanal</option>
+      </select>
+    </div>
+    <div>
+      <label for="agenda-professional" class="mb-1 block text-[13px] font-medium text-ink">Profissional</label>
+      <select id="agenda-professional" name="professional" class="min-w-48">
+        <option value="">Todos os profissionais</option>
+        {% for professional in professionals %}
+          <option value="{{ professional.pk }}"{% if selected_professional == professional.pk|stringformat:"s" %} selected{% endif %}>{{ professional.full_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% include "components/buttons/button.html" with label="Ver agenda" variant="secondary" %}
+    <a href="{% url 'appointments:agenda' %}" class="text-sm font-medium text-muted hover:text-ink hover:underline">Limpar filtros</a>
+    <span class="ml-auto text-sm text-muted tabular-nums">{{ appointments|length }} marcação(ões)</span>
+  </form>
+
+  {% if appointments %}
+    <div class="space-y-5">
+      {% for day in days %}
+        {% if day.appointments %}
+          <section class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card" aria-labelledby="dia-{{ day.date|date:'Ymd' }}">
+            <div class="border-b border-border bg-background/60 px-4 py-3">
+              <h2 id="dia-{{ day.date|date:'Ymd' }}" class="text-card-title font-semibold text-ink">{{ day.date|date:"l, d/m/Y" }}</h2>
+            </div>
+            <table class="min-w-full divide-y divide-border text-sm">
+              <thead class="bg-background/40 text-left text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th scope="col" class="px-4 py-3 font-medium">Horário</th>
+                  <th scope="col" class="px-4 py-3 font-medium">Contacto</th>
+                  <th scope="col" class="px-4 py-3 font-medium">Serviço</th>
+                  <th scope="col" class="px-4 py-3 font-medium">Profissional</th>
+                  <th scope="col" class="px-4 py-3 font-medium">Estado</th>
+                  <th scope="col" class="px-4 py-3 font-medium"><span class="sr-only">Acções</span></th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border">
+                {% for appointment in day.appointments %}
+                  <tr class="hover:bg-background/50">
+                    <td class="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-ink">{{ appointment.start_at|date:"H:i" }}–{{ appointment.end_at|date:"H:i" }}</td>
+                    <td class="whitespace-nowrap px-4 py-3">
+                      <a href="{% url 'crm:contact_detail' appointment.contact.public_id %}" class="text-primary hover:underline">{{ appointment.contact.full_name }}</a>
+                    </td>
+                    <td class="whitespace-nowrap px-4 py-3 text-ink">{{ appointment.service.name }}</td>
+                    <td class="whitespace-nowrap px-4 py-3 text-ink">{{ appointment.professional.full_name }}</td>
+                    <td class="whitespace-nowrap px-4 py-3">{% include "components/data_display/status_badge.html" with label=appointment.get_status_display variant=appointment.status_variant %}</td>
+                    <td class="whitespace-nowrap px-4 py-3 text-right">
+                      <a href="{% url 'appointments:appointment_detail' appointment.public_id %}" class="text-sm font-medium text-primary hover:underline">Detalhes</a>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </section>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% else %}
+    {% if can_manage_appointments %}
+      {% url 'appointments:appointment_create' as create_url %}
+      {% include "components/data_display/empty_state.html" with icon="calendar" title="Sem marcações neste período" text="Cria a primeira marcação ou ajusta os filtros da agenda." action_label="Nova marcação" action_href=create_url %}
+    {% else %}
+      {% include "components/data_display/empty_state.html" with icon="calendar" title="Sem marcações neste período" text="Não existem marcações para os filtros seleccionados." %}
+    {% endif %}
+  {% endif %}
+{% endblock %}

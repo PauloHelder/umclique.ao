@@ -1,0 +1,64 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Profissionais — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Profissionais" lead="Profissionais que prestam serviços nas marcações." %}
+  {% include "appointments/_tabs.html" %}
+
+  <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <span class="text-sm text-muted tabular-nums">{{ professionals|length }} profissional(is)</span>
+    {% if can_manage_professionals %}
+      {% url 'appointments:professional_create' as create_url %}
+      {% include "components/buttons/button.html" with label="Novo profissional" href=create_url %}
+    {% endif %}
+  </div>
+
+  {% if professionals %}
+    <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+      <table class="min-w-full divide-y divide-border text-sm">
+        <thead class="bg-background/60 text-left text-xs uppercase tracking-wide text-muted">
+          <tr>
+            <th scope="col" class="px-4 py-3 font-medium">Profissional</th>
+            <th scope="col" class="px-4 py-3 font-medium">Especialidade</th>
+            <th scope="col" class="px-4 py-3 font-medium">Contactos</th>
+            <th scope="col" class="px-4 py-3 font-medium">Utilizador</th>
+            <th scope="col" class="px-4 py-3 font-medium">Estado</th>
+            {% if can_manage_professionals %}<th scope="col" class="px-4 py-3 font-medium"><span class="sr-only">Acções</span></th>{% endif %}
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border">
+          {% for professional in professionals %}
+            <tr class="hover:bg-background/50">
+              <td class="px-4 py-3 font-medium text-ink">{{ professional.full_name }}</td>
+              <td class="px-4 py-3 text-ink">{{ professional.specialty|default:"—" }}</td>
+              <td class="px-4 py-3 text-ink">
+                {% if professional.email %}<p>{{ professional.email }}</p>{% endif %}
+                {% if professional.phone %}<p class="text-xs text-muted">{{ professional.phone }}</p>{% endif %}
+                {% if not professional.email and not professional.phone %}<span class="text-muted">—</span>{% endif %}
+              </td>
+              <td class="px-4 py-3 text-ink">{% if professional.user %}{{ professional.user.full_name|default:professional.user.email }}{% else %}—{% endif %}</td>
+              <td class="whitespace-nowrap px-4 py-3">{% include "components/data_display/status_badge.html" with label=professional.status_variant|yesno:"Activo,Inactivo" variant=professional.status_variant %}</td>
+              {% if can_manage_professionals %}
+                <td class="whitespace-nowrap px-4 py-3 text-right">
+                  <div class="flex items-center justify-end gap-2">
+                    <a href="{% url 'appointments:professional_update' professional.pk %}" class="text-sm font-medium text-primary hover:underline">Editar</a>
+                    <form method="post" action="{% url 'appointments:professional_delete' professional.pk %}">
+                      {% csrf_token %}
+                      <button type="submit" class="text-sm font-medium text-danger hover:underline">Eliminar</button>
+                    </form>
+                  </div>
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {% if can_manage_professionals %}
+      {% url 'appointments:professional_create' as create_url %}
+      {% include "components/data_display/empty_state.html" with icon="user-round" title="Sem profissionais" text="Cria o primeiro profissional para poder agendar marcações." action_label="Novo profissional" action_href=create_url %}
+    {% else %}
+      {% include "components/data_display/empty_state.html" with icon="user-round" title="Sem profissionais" text="Ainda não existem profissionais nesta organização." %}
+    {% endif %}
+  {% endif %}
+{% endblock %}

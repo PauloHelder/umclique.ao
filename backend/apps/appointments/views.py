@@ -1,0 +1,751 @@
+"""Interface web de Appointments & Scheduling (PRD Modulo 06)."""
+
+from datetime import datetime, time, timedelta
+from urllib.parse import urlencode
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.dateparse import parse_date
+from django.views import View
+from django.views.generic import TemplateView
+
+from apps.organizations.mixins import TenantPermissionRequiredMixin
+from apps.organizations.permissions import has_permission
+
+from . import services
+from .forms import (
+    AppointmentForm,
+    AvailabilityForm,
+    CancelAppointmentForm,
+    ProfessionalForm,
+    RescheduleForm,
+    ServiceForm,
+)
+from .models import Appointment, Availability, Professional, Service
+
+PAGE_SIZE = 25
+
+
+def _can(request, key: str) -> bool:
+    return has_permission(request.user, key, request.membership)
+
+
+def _validation_messages(exc: ValidationError) -> list[str]:
+    return list(getattr(exc, "messages", None) or [str(exc)])
+
+
+def _tabs_context(request, active_tab: str) -> dict:
+    return {
+        "active_tab": active_tab,
+        "can_view_appointments": _can(request, "appointments.view"),
+        "can_manage_appointments": _can(request, "appointments.manage"),
+        "can_manage_services": _can(request, "services.manage"),
+        "can_manage_professionals": _can(request, "professionals.manage"),
+        "can_manage_availability": _can(request, "availability.manage"),
+    }
+
+
+def _render(request, template_name: str, context: dict):
+    return render(request, template_name, context)
+
+
+# --- Agenda -------------------------------------------------------------------
+
+
+class AgendaView(TenantPermissionRequiredMixin, TemplateView):
+    permission_key = "appointments.view"
+    template_name = "appointments/agenda.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        request = self.request
+        selected_date = parse_date((request.GET.get("date") or "").strip()) or timezone.localdate()
+        period = (request.GET.get("view") or "day").strip()
+        if period not in ("day", "week"):
+            period = "day"
+        if period == "week":
+            start_date = selected_date - timedelta(days=selected_date.weekday())
+            days_count = 7
+            step = timedelta(days=7)
+        else:
+            start_date = selected_date
+            days_count = 1
+            step = timedelta(days=1)
+        end_date_exclusive = start_date + timedelta(days=days_count)
+        tz = timezone.get_current_timezone()
+        start_dt = timezone.make_aware(datetime.combine(start_date, time.min), tz)
+        end_dt = timezone.make_aware(datetime.combine(end_date_exclusive, time.min), tz)
+
+        appointments_qs = (
+            Appointment.objects.select_related("contact", "professional", "service")
+            .filter(start_at__gte=start_dt, start_at__lt=end_dt)
+            .order_by("start_at", "id")
+        )
+        professionals = list(
+            Professional.objects.filter(is_active=True).order_by("full_name", "id")
+        )
+        raw_professional = (request.GET.get("professional") or "").strip()
+        selected_professional = ""
+        if raw_professional:
+            if raw_professional.isdigit():
+                professional_id = int(raw_professional)
+                if any(p.pk == professional_id for p in professionals) or Professional.objects.filter(
+                    pk=professional_id
+                ).exists():
+                    selected_professional = str(professional_id)
+                    appointments_qs = appointments_qs.filter(professional_id=professional_id)
+            else:
+                selected_professional = ""
+                appointments_qs = appointments_qs.none()
+
+        appointments = list(appointments_qs)
+        days = []
+        for offset in range(days_count):
+            day = start_date + timedelta(days=offset)
+            days.append(
+                {
+                    "date": day,
+                    "appointments": [
+                        item
+                        for item in appointments
+                        if timezone.localtime(item.start_at).date() == day
+                    ],
+                }
+            )
+
+        filter_params = {"view": period}
+        if selected_professional:
+            filter_params["professional"] = selected_professional
+
+        def _period_url(target_date) -> str:
+            params = dict(filter_params)
+            params["date"] = target_date.isoformat()
+            return f"{reverse('appointments:agenda')}?{urlencode(params)}"
+
+        context.update(
+            _tabs_context(request, "agenda"),
+            period=period,
+            selected_date=selected_date,
+            start_date=start_date,
+            end_date=end_date_exclusive - timedelta(days=1),
+            days=days,
+            appointments=appointments,
+            professionals=professionals,
+            selected_professional=selected_professional,
+            prev_url=_period_url(start_date - step),
+            next_url=_period_url(start_date + step),
+            today_url=_period_url(timezone.localdate()),
+            filters=request.GET,
+            query_string="",
+        )
+        return context
+
+
+# --- Marcacoes ----------------------------------------------------------------
+
+
+class AppointmentCreateView(TenantPermissionRequiredMixin, View):
+    permission_key = "appointments.manage"
+
+    def _render(self, request, form):
+        return _render(
+            request,
+            "appointments/appointment_form.html",
+            {"form": form, **_tabs_context(request, "agenda")},
+        )
+
+    def get(self, request):
+        initial = {}
+        for key in ("contact", "professional", "service"):
+            value = (request.GET.get(key) or "").strip()
+            if value.isdigit():
+                initial[key] = int(value)
+        return self._render(request, AppointmentForm(tenant=request.tenant, initial=initial))
+
+    def post(self, request):
+        form = AppointmentForm(request.POST, tenant=request.tenant)
+        if not form.is_valid():
+            return self._render(request, form)
+        data = form.cleaned_data
+        try:
+            appointment = services.create_appointment(
+                tenant=request.tenant,
+                actor=request.user,
+                membership=request.membership,
+                contact=data["contact"],
+                professional=data["professional"],
+                service=data["service"],
+                start_at=data["start_at"],
+                notes=data["notes"],
+            )
+        except ValidationError as exc:
+            for error in _validation_messages(exc):
+                form.add_error(None, error)
+            return self._render(request, form)
+        messages.success(request, "Marcacao criada.")
+        return redirect("appointments:appointment_detail", public_id=appointment.public_id)
+
+
+class AppointmentDetailView(TenantPermissionRequiredMixin, TemplateView):
+    permission_key = "appointments.view"
+    template_name = "appointments/appointment_detail.html"
+
+    def _get_appointment(self, public_id):
+        return get_object_or_404(
+            Appointment.objects.select_related(
+                "contact", "professional__user", "service", "created_by"
+            ).prefetch_related("status_history__actor"),
+            public_id=public_id,
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        request = self.request
+        appointment = self._get_appointment(self.kwargs["public_id"])
+        can_manage = _can(request, "appointments.manage")
+        context.update(
+            _tabs_context(request, "agenda"),
+            appointment=appointment,
+            history=list(appointment.status_history.all()),
+            reschedule_form=RescheduleForm(
+                tenant=request.tenant, appointment=appointment
+            ),
+            cancel_form=CancelAppointmentForm(),
+            can_manage=can_manage,
+            can_confirm=can_manage
+            and appointment.status
+            in (Appointment.Status.REQUESTED, Appointment.Status.RESCHEDULED),
+            can_reschedule=can_manage and appointment.is_active,
+            can_cancel=can_manage and appointment.is_active,
+            can_complete=can_manage and appointment.is_active,
+            can_no_show=can_manage and appointment.is_active,
+            can_remind=can_manage
+            and appointment.is_active
+            and appointment.reminder_sent_at is None,
+        )
+        return context
+
+
+class _AppointmentActionView(TenantPermissionRequiredMixin, View):
+    permission_key = "appointments.manage"
+    http_method_names = ["post"]
+    action = ""
+
+    def _appointment(self, request, public_id):
+        return get_object_or_404(Appointment.objects, public_id=public_id)
+
+    def _redirect(self, appointment):
+        return redirect("appointments:appointment_detail", public_id=appointment.public_id)
+
+    def post(self, request, public_id):
+        appointment = self._appointment(request, public_id)
+        try:
+            self.handle(request, appointment)
+        except PermissionDenied:
+            raise
+        except ValidationError as exc:
+            for error in _validation_messages(exc):
+                messages.error(request, error)
+        return self._redirect(appointment)
+
+
+class AppointmentConfirmView(_AppointmentActionView):
+    def handle(self, request, appointment):
+        services.confirm_appointment(
+            tenant=request.tenant,
+            appointment=appointment,
+            actor=request.user,
+            membership=request.membership,
+        )
+        messages.success(request, "Marcacao confirmada.")
+
+
+class AppointmentCancelView(_AppointmentActionView):
+    def handle(self, request, appointment):
+        reason = (request.POST.get("reason") or "").strip()
+        services.cancel_appointment(
+            tenant=request.tenant,
+            appointment=appointment,
+            actor=request.user,
+            membership=request.membership,
+            reason=reason,
+        )
+        messages.success(request, "Marcacao cancelada.")
+
+
+class AppointmentRescheduleView(_AppointmentActionView):
+    def handle(self, request, appointment):
+        form = RescheduleForm(request.POST, tenant=request.tenant, appointment=appointment)
+        if not form.is_valid():
+            errors = []
+            for field_errors in form.errors.values():
+                errors.extend(field_errors)
+            raise ValidationError(errors or ["Dados de remarcacao invalidos."])
+        data = form.cleaned_data
+        services.reschedule_appointment(
+            tenant=request.tenant,
+            appointment=appointment,
+            actor=request.user,
+            membership=request.membership,
+            start_at=data["start_at"],
+            professional=data.get("professional") or None,
+            service=data.get("service") or None,
+            notes=data.get("notes") if data.get("notes") not in (None, "") else None,
+            reason=data.get("reason") or "",
+        )
+        messages.success(request, "Marcacao remarcada.")
+
+
+class AppointmentCompleteView(_AppointmentActionView):
+    def handle(self, request, appointment):
+        services.complete_appointment(
+            tenant=request.tenant,
+            appointment=appointment,
+            actor=request.user,
+            membership=request.membership,
+        )
+        messages.success(request, "Marcacao concluida.")
+
+
+class AppointmentNoShowView(_AppointmentActionView):
+    def handle(self, request, appointment):
+        services.mark_no_show(
+            tenant=request.tenant,
+            appointment=appointment,
+            actor=request.user,
+            membership=request.membership,
+        )
+        messages.success(request, "Marcacao marcada como nao comparência.")
+
+
+class AppointmentRemindView(_AppointmentActionView):
+    def handle(self, request, appointment):
+        result = services.send_appointment_reminder(
+            tenant=request.tenant,
+            appointment=appointment,
+            actor=request.user,
+            membership=request.membership,
+        )
+        if result.get("skipped") == "already_sent":
+            messages.info(request, "O lembrete desta marcacao ja foi enviado.")
+        else:
+            delivered = [
+                label
+                for key, label in (("whatsapp", "WhatsApp"), ("email", "email"))
+                if result.get(key)
+            ]
+            if delivered:
+                messages.success(
+                    request,
+                    "Lembrete enviado (" + " e ".join(delivered) + ").",
+                )
+            else:
+                messages.warning(
+                    request,
+                    "Lembrete processado, mas nenhum canal estava disponivel para o contacto.",
+                )
+
+
+# --- Servicos -----------------------------------------------------------------
+
+
+def _render_service_form(request, form, *, is_edit: bool, service=None):
+    return _render(
+        request,
+        "appointments/service_form.html",
+        {
+            "form": form,
+            "is_edit": is_edit,
+            "service": service,
+            **_tabs_context(request, "services"),
+        },
+    )
+
+
+class ServiceListView(TenantPermissionRequiredMixin, TemplateView):
+    permission_key = "appointments.view"
+    template_name = "appointments/service_list.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(
+            _tabs_context(self.request, "services"),
+            services=list(Service.objects.all().order_by("position", "name", "id")),
+        )
+        return context
+
+
+class ServiceCreateView(TenantPermissionRequiredMixin, View):
+    permission_key = "services.manage"
+
+    def get(self, request):
+        return _render_service_form(request, ServiceForm(), is_edit=False)
+
+    def post(self, request):
+        form = ServiceForm(request.POST)
+        if not form.is_valid():
+            return _render_service_form(request, form, is_edit=False)
+        data = form.cleaned_data
+        try:
+            services.create_service(
+                tenant=request.tenant,
+                actor=request.user,
+                membership=request.membership,
+                name=data["name"],
+                description=data["description"],
+                duration_minutes=data["duration_minutes"],
+                price=data["price"],
+                is_active=data["is_active"],
+                position=data["position"],
+            )
+        except ValidationError as exc:
+            for error in _validation_messages(exc):
+                form.add_error(None, error)
+            return _render_service_form(request, form, is_edit=False)
+        messages.success(request, "Servico criado.")
+        return redirect("appointments:service_list")
+
+
+class ServiceUpdateView(TenantPermissionRequiredMixin, View):
+    permission_key = "services.manage"
+
+    def _service(self, pk):
+        return get_object_or_404(Service.objects, pk=pk)
+
+    def get(self, request, pk):
+        service = self._service(pk)
+        return _render_service_form(
+            request, ServiceForm(service=service), is_edit=True, service=service
+        )
+
+    def post(self, request, pk):
+        service = self._service(pk)
+        form = ServiceForm(request.POST, service=service)
+        if not form.is_valid():
+            return _render_service_form(request, form, is_edit=True, service=service)
+        data = form.cleaned_data
+        try:
+            services.update_service(
+                tenant=request.tenant,
+                service=service,
+                actor=request.user,
+                membership=request.membership,
+                name=data["name"],
+                description=data["description"],
+                duration_minutes=data["duration_minutes"],
+                price=data["price"],
+                is_active=data["is_active"],
+                position=data["position"],
+            )
+        except ValidationError as exc:
+            for error in _validation_messages(exc):
+                form.add_error(None, error)
+            return _render_service_form(request, form, is_edit=True, service=service)
+        messages.success(request, "Servico actualizado.")
+        return redirect("appointments:service_list")
+
+
+class ServiceDeleteView(TenantPermissionRequiredMixin, View):
+    permission_key = "services.manage"
+    http_method_names = ["post"]
+
+    def post(self, request, pk):
+        service = get_object_or_404(Service.objects, pk=pk)
+        try:
+            services.delete_service(
+                tenant=request.tenant,
+                service=service,
+                actor=request.user,
+                membership=request.membership,
+            )
+        except ValidationError as exc:
+            for error in _validation_messages(exc):
+                messages.error(request, error)
+        else:
+            messages.success(request, "Servico eliminado.")
+        return redirect("appointments:service_list")
+
+
+# --- Profissionais ------------------------------------------------------------
+
+
+def _render_professional_form(request, form, *, is_edit: bool, professional=None):
+    return _render(
+        request,
+        "appointments/professional_form.html",
+        {
+            "form": form,
+            "is_edit": is_edit,
+            "professional": professional,
+            **_tabs_context(request, "professionals"),
+        },
+    )
+
+
+class ProfessionalListView(TenantPermissionRequiredMixin, TemplateView):
+    permission_key = "appointments.view"
+    template_name = "appointments/professional_list.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(
+            _tabs_context(self.request, "professionals"),
+            professionals=list(
+                Professional.objects.select_related("user").order_by("full_name", "id")
+            ),
+        )
+        return context
+
+
+class ProfessionalCreateView(TenantPermissionRequiredMixin, View):
+    permission_key = "professionals.manage"
+
+    def get(self, request):
+        return _render_professional_form(
+            request, ProfessionalForm(tenant=request.tenant), is_edit=False
+        )
+
+    def post(self, request):
+        form = ProfessionalForm(request.POST, tenant=request.tenant)
+        if not form.is_valid():
+            return _render_professional_form(request, form, is_edit=False)
+        data = form.cleaned_data
+        try:
+            services.create_professional(
+                tenant=request.tenant,
+                actor=request.user,
+                membership=request.membership,
+                full_name=data["full_name"],
+                specialty=data["specialty"],
+                email=data["email"],
+                phone=data["phone"],
+                user=data["user"],
+                is_active=data["is_active"],
+            )
+        except ValidationError as exc:
+            for error in _validation_messages(exc):
+                form.add_error(None, error)
+            return _render_professional_form(request, form, is_edit=False)
+        messages.success(request, "Profissional criado.")
+        return redirect("appointments:professional_list")
+
+
+class ProfessionalUpdateView(TenantPermissionRequiredMixin, View):
+    permission_key = "professionals.manage"
+
+    def _professional(self, pk):
+        return get_object_or_404(Professional.objects, pk=pk)
+
+    def get(self, request, pk):
+        professional = self._professional(pk)
+        return _render_professional_form(
+            request,
+            ProfessionalForm(tenant=request.tenant, professional=professional),
+            is_edit=True,
+            professional=professional,
+        )
+
+    def post(self, request, pk):
+        professional = self._professional(pk)
+        form = ProfessionalForm(
+            request.POST, tenant=request.tenant, professional=professional
+        )
+        if not form.is_valid():
+            return _render_professional_form(
+                request, form, is_edit=True, professional=professional
+            )
+        data = form.cleaned_data
+        try:
+            services.update_professional(
+                tenant=request.tenant,
+                professional=professional,
+                actor=request.user,
+                membership=request.membership,
+                full_name=data["full_name"],
+                specialty=data["specialty"],
+                email=data["email"],
+                phone=data["phone"],
+                user=data["user"],
+                is_active=data["is_active"],
+            )
+        except ValidationError as exc:
+            for error in _validation_messages(exc):
+                form.add_error(None, error)
+            return _render_professional_form(
+                request, form, is_edit=True, professional=professional
+            )
+        messages.success(request, "Profissional actualizado.")
+        return redirect("appointments:professional_list")
+
+
+class ProfessionalDeleteView(TenantPermissionRequiredMixin, View):
+    permission_key = "professionals.manage"
+    http_method_names = ["post"]
+
+    def post(self, request, pk):
+        professional = get_object_or_404(Professional.objects, pk=pk)
+        try:
+            services.delete_professional(
+                tenant=request.tenant,
+                professional=professional,
+                actor=request.user,
+                membership=request.membership,
+            )
+        except ValidationError as exc:
+            for error in _validation_messages(exc):
+                messages.error(request, error)
+        else:
+            messages.success(request, "Profissional eliminado.")
+        return redirect("appointments:professional_list")
+
+
+# --- Disponibilidade ----------------------------------------------------------
+
+
+def _render_availability_form(request, form, *, is_edit: bool, availability=None):
+    return _render(
+        request,
+        "appointments/availability_form.html",
+        {
+            "form": form,
+            "is_edit": is_edit,
+            "availability": availability,
+            **_tabs_context(request, "availability"),
+        },
+    )
+
+
+class AvailabilityListView(TenantPermissionRequiredMixin, TemplateView):
+    permission_key = "appointments.view"
+    template_name = "appointments/availability_list.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        request = self.request
+        queryset = Availability.objects.select_related("professional").order_by(
+            "professional__full_name", "weekday", "start_time", "id"
+        )
+        raw_professional = (request.GET.get("professional") or "").strip()
+        if raw_professional.isdigit():
+            queryset = queryset.filter(professional_id=int(raw_professional))
+        context.update(
+            _tabs_context(request, "availability"),
+            availabilities=list(queryset),
+            professionals=list(Professional.objects.order_by("full_name", "id")),
+            selected_professional=raw_professional if raw_professional.isdigit() else "",
+            filters=request.GET,
+        )
+        return context
+
+
+class AvailabilityCreateView(TenantPermissionRequiredMixin, View):
+    permission_key = "availability.manage"
+
+    def get(self, request):
+        initial = {}
+        raw_professional = (request.GET.get("professional") or "").strip()
+        if raw_professional.isdigit():
+            initial["professional"] = int(raw_professional)
+        return _render_availability_form(
+            request,
+            AvailabilityForm(tenant=request.tenant, initial=initial),
+            is_edit=False,
+        )
+
+    def post(self, request):
+        form = AvailabilityForm(request.POST, tenant=request.tenant)
+        if not form.is_valid():
+            return _render_availability_form(request, form, is_edit=False)
+        data = form.cleaned_data
+        try:
+            services.create_availability(
+                tenant=request.tenant,
+                actor=request.user,
+                membership=request.membership,
+                professional=data["professional"],
+                weekday=data["weekday"],
+                start_time=data["start_time"],
+                end_time=data["end_time"],
+                valid_from=data["valid_from"],
+                valid_to=data["valid_to"],
+                is_active=data["is_active"],
+            )
+        except ValidationError as exc:
+            for error in _validation_messages(exc):
+                form.add_error(None, error)
+            return _render_availability_form(request, form, is_edit=False)
+        messages.success(request, "Disponibilidade criada.")
+        return redirect("appointments:availability_list")
+
+
+class AvailabilityUpdateView(TenantPermissionRequiredMixin, View):
+    permission_key = "availability.manage"
+
+    def _availability(self, pk):
+        return get_object_or_404(Availability.objects, pk=pk)
+
+    def get(self, request, pk):
+        availability = self._availability(pk)
+        return _render_availability_form(
+            request,
+            AvailabilityForm(tenant=request.tenant, availability=availability),
+            is_edit=True,
+            availability=availability,
+        )
+
+    def post(self, request, pk):
+        availability = self._availability(pk)
+        form = AvailabilityForm(
+            request.POST, tenant=request.tenant, availability=availability
+        )
+        if not form.is_valid():
+            return _render_availability_form(
+                request, form, is_edit=True, availability=availability
+            )
+        data = form.cleaned_data
+        try:
+            services.update_availability(
+                tenant=request.tenant,
+                availability=availability,
+                actor=request.user,
+                membership=request.membership,
+                professional=data["professional"],
+                weekday=data["weekday"],
+                start_time=data["start_time"],
+                end_time=data["end_time"],
+                valid_from=data["valid_from"],
+                valid_to=data["valid_to"],
+                is_active=data["is_active"],
+            )
+        except ValidationError as exc:
+            for error in _validation_messages(exc):
+                form.add_error(None, error)
+            return _render_availability_form(
+                request, form, is_edit=True, availability=availability
+            )
+        messages.success(request, "Disponibilidade actualizada.")
+        return redirect("appointments:availability_list")
+
+
+class AvailabilityDeleteView(TenantPermissionRequiredMixin, View):
+    permission_key = "availability.manage"
+    http_method_names = ["post"]
+
+    def post(self, request, pk):
+        availability = get_object_or_404(Availability.objects, pk=pk)
+        try:
+            services.delete_availability(
+                tenant=request.tenant,
+                availability=availability,
+                actor=request.user,
+                membership=request.membership,
+            )
+        except ValidationError as exc:
+            for error in _validation_messages(exc):
+                messages.error(request, error)
+        else:
+            messages.success(request, "Disponibilidade eliminada.")
+        return redirect("appointments:availability_list")

@@ -778,12 +778,14 @@ def test_entity_status_changed_dispara_por_alteracao_de_lead(workspace):
 
 
 def test_accoes_de_appointment_e_ia_indisponiveis_falham_controladamente(workspace):
+    # create_appointment ja existe (Sprint 08), mas falha de forma controlada
+    # quando a configuracao nao permite resolver o contacto/agendamento.
     create_workflow(
         workspace,
         event_type=WorkflowTrigger.EventType.SCHEDULE_EVENT,
         nodes=[
             action_node(
-                "Criar marcação",
+                "Criar marcacao",
                 action="create_appointment",
                 contact="{{contact_id}}",
             )
@@ -792,13 +794,13 @@ def test_accoes_de_appointment_e_ia_indisponiveis_falham_controladamente(workspa
     services.emit_event(
         tenant=workspace.tenant,
         event_type=WorkflowTrigger.EventType.SCHEDULE_EVENT,
-        event_key="appointment-indisponivel",
+        event_key="appointment-config-invalida",
         payload={},
     )
     with tenant_context(workspace.tenant):
         execution = WorkflowExecution.objects.get()
         assert execution.status == WorkflowExecution.Status.FAILED
-        assert "create_appointment" in execution.error_message
+        assert "contacto" in execution.error_message.lower()
 
 
 def test_reprocessamento_autorizado_e_historico_de_logs(workspace):

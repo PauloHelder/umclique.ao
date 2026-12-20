@@ -1,0 +1,26 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}{% if is_edit %}Editar profissional{% else %}Novo profissional{% endif %} — umclique{% endblock %}
+{% block content %}
+  {% if is_edit %}
+    {% include "components/layout/page_intro.html" with title="Editar profissional" lead="Actualiza os dados, o utilizador associado e o estado do profissional." %}
+  {% else %}
+    {% include "components/layout/page_intro.html" with title="Novo profissional" lead="Regista um profissional que presta serviços nas marcações." %}
+  {% endif %}
+  {% include "appointments/_tabs.html" %}
+
+  <form method="post" action="{% if is_edit %}{% url 'appointments:professional_update' professional.pk %}{% else %}{% url 'appointments:professional_create' %}{% endif %}" class="max-w-3xl rounded-xl border border-border bg-surface p-6 shadow-card">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}
+      <div class="mb-5">{% include "components/feedback/alert.html" with variant="error" text=error %}</div>
+    {% endfor %}
+    <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+      {% for field in form %}
+        {% include "components/forms/field.html" with field=field %}
+      {% endfor %}
+    </div>
+    <div class="mt-6 flex items-center justify-between gap-3">
+      <a href="{% url 'appointments:professional_list' %}" class="text-sm font-medium text-muted hover:text-ink hover:underline">Cancelar</a>
+      {% include "components/buttons/button.html" with label="Guardar profissional" %}
+    </div>
+  </form>
+{% endblock %}

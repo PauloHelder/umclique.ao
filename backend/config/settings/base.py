@@ -43,6 +43,7 @@ LOCAL_APPS = [
     "apps.notifications",
     "apps.crm",
     "apps.whatsapp",
+    "apps.appointments",
     "apps.automation",
 ]
 
@@ -152,6 +153,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "automation.scan_due_events",
         "schedule": 300.0,
     },
+    "appointments-scan-reminders": {
+        "task": "appointments.scan_reminders",
+        "schedule": 300.0,
+    },
 }
 
 # WhatsApp — credenciais dos canais cifradas em BD (DATABASE_DESIGN.md §5).
@@ -168,6 +173,13 @@ EVOLUTION_API_KEY = env("EVOLUTION_API_KEY", default="")
 # Janela de atendimento para mensagens livres (horas) e timeout HTTP dos provedores.
 WHATSAPP_SERVICE_WINDOW_HOURS = env.int("WHATSAPP_SERVICE_WINDOW_HOURS", default=24)
 WHATSAPP_HTTP_TIMEOUT = env.int("WHATSAPP_HTTP_TIMEOUT", default=10)
+
+# Appointments — regras de lembrete configuráveis (janela em horas e canais).
+APPOINTMENT_REMINDER_HOURS_BEFORE = env.int("APPOINTMENT_REMINDER_HOURS_BEFORE", default=24)
+APPOINTMENT_REMINDER_CHANNELS = env.list(
+    "APPOINTMENT_REMINDER_CHANNELS", default=["whatsapp", "email"]
+)
+APPOINTMENT_REMINDER_TEMPLATE_NAME = env("APPOINTMENT_REMINDER_TEMPLATE_NAME", default="")
 
 # Internacionalização
 TIME_ZONE = env("DJANGO_TIME_ZONE", default="Africa/Luanda")

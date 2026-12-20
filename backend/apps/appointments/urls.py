@@ -1,0 +1,105 @@
+from django.urls import path
+
+from . import views
+
+app_name = "appointments"
+
+urlpatterns = [
+    path("", views.AgendaView.as_view(), name="agenda"),
+    path("new/", views.AppointmentCreateView.as_view(), name="appointment_create"),
+    path(
+        "services/",
+        views.ServiceListView.as_view(),
+        name="service_list",
+    ),
+    path(
+        "services/new/",
+        views.ServiceCreateView.as_view(),
+        name="service_create",
+    ),
+    path(
+        "services/<int:pk>/edit/",
+        views.ServiceUpdateView.as_view(),
+        name="service_update",
+    ),
+    path(
+        "services/<int:pk>/delete/",
+        views.ServiceDeleteView.as_view(),
+        name="service_delete",
+    ),
+    path(
+        "professionals/",
+        views.ProfessionalListView.as_view(),
+        name="professional_list",
+    ),
+    path(
+        "professionals/new/",
+        views.ProfessionalCreateView.as_view(),
+        name="professional_create",
+    ),
+    path(
+        "professionals/<int:pk>/edit/",
+        views.ProfessionalUpdateView.as_view(),
+        name="professional_update",
+    ),
+    path(
+        "professionals/<int:pk>/delete/",
+        views.ProfessionalDeleteView.as_view(),
+        name="professional_delete",
+    ),
+    path(
+        "availability/",
+        views.AvailabilityListView.as_view(),
+        name="availability_list",
+    ),
+    path(
+        "availability/new/",
+        views.AvailabilityCreateView.as_view(),
+        name="availability_create",
+    ),
+    path(
+        "availability/<int:pk>/edit/",
+        views.AvailabilityUpdateView.as_view(),
+        name="availability_update",
+    ),
+    path(
+        "availability/<int:pk>/delete/",
+        views.AvailabilityDeleteView.as_view(),
+        name="availability_delete",
+    ),
+    path(
+        "<uuid:public_id>/",
+        views.AppointmentDetailView.as_view(),
+        name="appointment_detail",
+    ),
+    path(
+        "<uuid:public_id>/confirm/",
+        views.AppointmentConfirmView.as_view(),
+        name="appointment_confirm",
+    ),
+    path(
+        "<uuid:public_id>/cancel/",
+        views.AppointmentCancelView.as_view(),
+        name="appointment_cancel",
+    ),
+    path(
+        "<uuid:public_id>/reschedule/",
+        views.AppointmentRescheduleView.as_view(),
+        name="appointment_reschedule",
+    ),
+    path(
+        "<uuid:public_id>/complete/",
+        views.AppointmentCompleteView.as_view(),
+        name="appointment_complete",
+    ),
+    path(
+        "<uuid:public_id>/no-show/",
+        views.AppointmentNoShowView.as_view(),
+        name="appointment_no_show",
+    ),
+    path(
+        "<uuid:public_id>/remind/",
+        views.AppointmentRemindView.as_view(),
+        name="appointment_remind",
+    ),
+]

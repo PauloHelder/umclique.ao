@@ -1,0 +1,146 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Marcação — {{ appointment.contact.full_name }} — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Marcação" lead="Detalhe da marcação, histórico de alterações e acções disponíveis." %}
+  {% include "appointments/_tabs.html" %}
+
+  <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <a href="{% url 'appointments:agenda' %}?date={{ appointment.start_at|date:'Y-m-d' }}" class="text-sm font-medium text-primary hover:underline">← Voltar à agenda</a>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'crm:contact_detail' appointment.contact.public_id %}" class="text-sm font-medium text-primary hover:underline">Ver contacto</a>
+      {% include "components/data_display/status_badge.html" with label=appointment.get_status_display variant=appointment.status_variant %}
+    </div>
+  </div>
+
+  <div class="grid gap-4 lg:grid-cols-3">
+    <div class="space-y-4 lg:col-span-2">
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="cartao-dados">
+        <h2 id="cartao-dados" class="text-card-title font-semibold text-ink">Dados da marcação</h2>
+        <dl class="mt-4 grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Contacto</dt>
+            <dd class="mt-1 font-medium text-ink"><a href="{% url 'crm:contact_detail' appointment.contact.public_id %}" class="text-primary hover:underline">{{ appointment.contact.full_name }}</a></dd>
+            <dd class="text-xs text-muted">{{ appointment.contact.phone|default:"Sem telefone" }}{% if appointment.contact.email %} · {{ appointment.contact.email }}{% endif %}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Serviço</dt>
+            <dd class="mt-1 font-medium text-ink">{{ appointment.service.name }}</dd>
+            <dd class="text-xs text-muted">{{ appointment.service.duration_minutes }} min{% if appointment.service.price is not None %} · {{ appointment.service.price }} Kz{% endif %}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Profissional</dt>
+            <dd class="mt-1 font-medium text-ink">{{ appointment.professional.full_name }}</dd>
+            {% if appointment.professional.specialty %}<dd class="text-xs text-muted">{{ appointment.professional.specialty }}</dd>{% endif %}
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Horário</dt>
+            <dd class="mt-1 font-medium tabular-nums text-ink">{{ appointment.start_at|date:"d/m/Y H:i" }} – {{ appointment.end_at|date:"H:i" }}</dd>
+            <dd class="text-xs text-muted">{{ appointment.duration_minutes }} min</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Criada por</dt>
+            <dd class="mt-1 text-ink">{% if appointment.created_by %}{{ appointment.created_by }}{% else %}Sistema / cliente{% endif %}</dd>
+            <dd class="text-xs text-muted">{{ appointment.created_at|date:"d/m/Y H:i" }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Lembrete</dt>
+            <dd class="mt-1 text-ink">{% if appointment.reminder_sent_at %}Enviado em {{ appointment.reminder_sent_at|date:"d/m/Y H:i" }}{% else %}Ainda não enviado{% endif %}</dd>
+          </div>
+        </dl>
+        <div class="mt-5 space-y-3 border-t border-border pt-4 text-sm">
+          <div>
+            <p class="text-xs uppercase tracking-wide text-muted">Notas administrativas</p>
+            <p class="mt-1 whitespace-pre-line text-ink">{{ appointment.notes|default:"Sem notas." }}</p>
+          </div>
+          {% if appointment.cancelled_reason %}
+            <div>
+              <p class="text-xs uppercase tracking-wide text-muted">Motivo do cancelamento</p>
+              <p class="mt-1 text-ink">{{ appointment.cancelled_reason }}</p>
+            </div>
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="cartao-historico">
+        <h2 id="cartao-historico" class="text-card-title font-semibold text-ink">Histórico de alterações</h2>
+        {% if history %}
+          <ol class="mt-4 space-y-4 border-l border-border pl-4">
+            {% for entry in history %}
+              <li class="relative">
+                <span class="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-accent"></span>
+                <p class="text-sm text-ink">
+                  {% if entry.from_status %}<span class="font-mono text-xs">{{ entry.from_status }}</span> → {% endif %}
+                  <span class="font-mono text-xs">{{ entry.to_status }}</span>
+                </p>
+                {% if entry.reason %}<p class="mt-0.5 text-sm text-muted">{{ entry.reason }}</p>{% endif %}
+                <p class="mt-0.5 text-xs text-muted">{{ entry.created_at|date:"d/m/Y H:i" }} · {% if entry.actor %}{{ entry.actor.full_name|default:entry.actor.email }}{% else %}Sistema{% endif %}</p>
+              </li>
+            {% endfor %}
+          </ol>
+        {% else %}
+          <p class="mt-4 text-sm text-muted">Sem registos de histórico.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    {% if can_manage %}
+      <div class="space-y-4">
+        {% if can_confirm or can_complete or can_no_show or can_remind %}
+          <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="cartao-accoes">
+            <h2 id="cartao-accoes" class="text-card-title font-semibold text-ink">Acções</h2>
+            <div class="mt-4 flex flex-wrap items-center gap-2">
+              {% if can_confirm %}
+                <form method="post" action="{% url 'appointments:appointment_confirm' appointment.public_id %}">
+                  {% csrf_token %}
+                  {% include "components/buttons/button.html" with label="Confirmar" %}
+                </form>
+              {% endif %}
+              {% if can_complete %}
+                <form method="post" action="{% url 'appointments:appointment_complete' appointment.public_id %}">
+                  {% csrf_token %}
+                  {% include "components/buttons/button.html" with label="Concluir" variant="secondary" %}
+                </form>
+              {% endif %}
+              {% if can_no_show %}
+                <form method="post" action="{% url 'appointments:appointment_no_show' appointment.public_id %}">
+                  {% csrf_token %}
+                  {% include "components/buttons/button.html" with label="Não compareceu" variant="secondary" %}
+                </form>
+              {% endif %}
+              {% if can_remind %}
+                <form method="post" action="{% url 'appointments:appointment_remind' appointment.public_id %}">
+                  {% csrf_token %}
+                  {% include "components/buttons/button.html" with label="Enviar lembrete" variant="secondary" %}
+                </form>
+              {% endif %}
+            </div>
+          </section>
+        {% endif %}
+
+        {% if can_reschedule %}
+          <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="cartao-remarcar">
+            <h2 id="cartao-remarcar" class="text-card-title font-semibold text-ink">Remarcar</h2>
+            <form method="post" action="{% url 'appointments:appointment_reschedule' appointment.public_id %}" class="mt-4 space-y-4">
+              {% csrf_token %}
+              {% for field in reschedule_form %}
+                {% include "components/forms/field.html" with field=field %}
+              {% endfor %}
+              {% include "components/buttons/button.html" with label="Remarcar" variant="secondary" full_width=True %}
+            </form>
+          </section>
+        {% endif %}
+
+        {% if can_cancel %}
+          <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="cartao-cancelar">
+            <h2 id="cartao-cancelar" class="text-card-title font-semibold text-ink">Cancelar</h2>
+            <form method="post" action="{% url 'appointments:appointment_cancel' appointment.public_id %}" class="mt-4 space-y-4">
+              {% csrf_token %}
+              {% include "components/forms/field.html" with field=cancel_form.reason %}
+              {% include "components/buttons/button.html" with label="Cancelar marcação" variant="danger" full_width=True %}
+            </form>
+          </section>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}
