@@ -1852,7 +1852,7 @@ Objectivo: transformar o umclique num SaaS comercialmente gerível.
 - Logs disponíveis.
 - Monitorização activa.
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ### SPRINT 16 — Production Deployment & Launch
 
