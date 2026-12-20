@@ -17,6 +17,9 @@ class NavItem:
 
 NAVIGATION = (
     NavItem("Dashboard", "core:home", "layout-dashboard", "analytics.dashboard"),
+    NavItem("Contactos", "crm:contact_list", "contact", "contacts.view"),
+    NavItem("Leads", "crm:lead_list", "target", "leads.view"),
+    NavItem("Tarefas", "crm:task_list", "list-todo", "tasks.view"),
     NavItem("Organização", "organizations:settings", "building-2", "tenant.view"),
     NavItem("Notificações", "notifications:list", "bell"),
 )

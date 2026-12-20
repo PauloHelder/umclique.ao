@@ -3,7 +3,10 @@
 {% block content %}
   {% include "components/layout/page_intro.html" with title="Dashboard" lead="Resumo da organização activa e da tua conta." %}
 
-  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    {% if show_contacts %}
+      {% include "components/data_display/stat_card.html" with title="Contactos" value=contact_count period=contacts_period icon="contact" %}
+    {% endif %}
     {% if show_members %}
       {% include "components/data_display/stat_card.html" with title="Membros activos" value=active_members period="Com acesso à organização" icon="users" %}
       {% include "components/data_display/stat_card.html" with title="Convites pendentes" value=invited_members period="Aguardam aceitação" icon="mail" %}

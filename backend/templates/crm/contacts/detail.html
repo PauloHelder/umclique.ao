@@ -1,0 +1,158 @@
+{% extends "base/dashboard_base.html" %}
+{% load ui_tags %}
+{% block title %}{{ contact.full_name }} — umclique{% endblock %}
+{% block content %}
+  <a href="{% url 'crm:contact_list' %}" class="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink">{% icon "arrow-left" "size-4" %} Contactos</a>
+
+  <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <div class="flex flex-wrap items-center gap-2">
+        <h1 class="text-2xl font-semibold text-primary">{{ contact.full_name }}</h1>
+        {% include "components/data_display/status_badge.html" with label=contact.get_status_display variant=contact.status_variant %}
+        {% if contact.is_anonymized %}{% include "components/data_display/status_badge.html" with label="Anonimizado" variant="neutral" %}{% endif %}
+      </div>
+      <p class="mt-1 text-sm text-muted">{{ contact.get_source_display }}{% if contact.company %} · {{ contact.company }}{% endif %}</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      {% if can_edit and not contact.is_anonymized %}
+        {% url 'crm:contact_update' contact.public_id as edit_url %}
+        {% include "components/buttons/button.html" with label="Editar" href=edit_url variant="secondary" %}
+      {% endif %}
+      {% if can_delete and not contact.is_anonymized %}
+        <form method="post" action="{% url 'crm:contact_anonymize' contact.public_id %}" x-data @submit="if (!confirm('Anonimizar este contacto? Os dados identificativos são removidos e o histórico fica.')) $event.preventDefault()">
+          {% csrf_token %}
+          {% include "components/buttons/button.html" with label="Anonimizar" variant="secondary" %}
+        </form>
+        <form method="post" action="{% url 'crm:contact_delete' contact.public_id %}" x-data @submit="if (!confirm('Eliminar este contacto e o seu histórico?')) $event.preventDefault()">
+          {% csrf_token %}
+          {% include "components/buttons/button.html" with label="Eliminar" variant="danger" %}
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="grid gap-4 lg:grid-cols-3">
+    <div class="space-y-4 lg:col-span-2">
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="cartao-dados">
+        <h2 id="cartao-dados" class="text-card-title font-semibold text-ink">Dados do contacto</h2>
+        <dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">
+          <dt class="text-muted">Telefone</dt>
+          <dd class="font-medium text-ink">{{ contact.phone|default:"Não indicado" }}</dd>
+          <dt class="text-muted">Email</dt>
+          <dd class="text-ink">{{ contact.email|default:"Não indicado" }}</dd>
+          <dt class="text-muted">Empresa</dt>
+          <dd class="text-ink">{{ contact.company|default:"Não indicada" }}</dd>
+          <dt class="text-muted">Categoria</dt>
+          <dd class="text-ink">{{ contact.category|default:"—" }}</dd>
+          <dt class="text-muted">Responsável</dt>
+          <dd class="text-ink">{{ contact.owner|default:"Sem responsável" }}</dd>
+          <dt class="text-muted">Etiquetas</dt>
+          <dd class="flex flex-wrap gap-1">
+            {% for tag in contact.tags.all %}
+              <span class="inline-flex items-center gap-1 rounded-full bg-neutral-bg px-2.5 py-0.5 text-xs font-medium text-ink"><span class="size-2 rounded-full" style="background-color: {{ tag.color }}"></span>{{ tag.name }}</span>
+            {% empty %}
+              <span class="text-muted">—</span>
+            {% endfor %}
+          </dd>
+          {% for custom in custom_values %}
+            <dt class="text-muted">{{ custom.label }}</dt>
+            <dd class="text-ink">{{ custom.value }}</dd>
+          {% endfor %}
+          <dt class="text-muted">Criado em</dt>
+          <dd class="text-ink">{{ contact.created_at|date:"d/m/Y H:i" }}</dd>
+        </dl>
+      </section>
+
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="cartao-historico">
+        <div class="flex items-center gap-2">
+          {% icon "history" "size-4 text-accent" %}
+          <h2 id="cartao-historico" class="text-card-title font-semibold text-ink">Histórico</h2>
+        </div>
+        {% if can_edit and not contact.is_anonymized %}
+          <form method="post" action="{% url 'crm:contact_note' contact.public_id %}" class="mt-4 space-y-2">
+            {% csrf_token %}
+            {% include "components/forms/field.html" with field=note_form.text %}
+            <div class="flex justify-end">
+              {% include "components/buttons/button.html" with label="Adicionar nota" variant="secondary" %}
+            </div>
+          </form>
+        {% endif %}
+        {% if activities %}
+          <ol class="mt-5 space-y-4 border-l border-border pl-4">
+            {% for activity in activities %}
+              <li class="relative">
+                <span class="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-accent"></span>
+                <p class="text-sm text-ink">{{ activity.description }}</p>
+                <p class="mt-0.5 text-xs text-muted">{{ activity.get_type_display }} · {{ activity.occurred_at|date:"d/m/Y H:i" }} · {% if activity.actor %}{{ activity.actor }}{% else %}Sistema{% endif %}</p>
+              </li>
+            {% endfor %}
+          </ol>
+        {% else %}
+          <p class="mt-4 text-sm text-muted">Sem registos de histórico.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <div class="space-y-4">
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="cartao-tarefas">
+        <div class="flex items-center justify-between gap-3">
+          <h2 id="cartao-tarefas" class="text-card-title font-semibold text-ink">Tarefas</h2>
+          {% if can_manage_tasks %}
+            <a href="{% url 'crm:task_create' %}?contact={{ contact.pk }}" class="text-sm font-medium text-primary hover:underline">Nova</a>
+          {% endif %}
+        </div>
+        {% if tasks %}
+          <ul class="mt-3 divide-y divide-border">
+            {% for task in tasks %}
+              <li class="flex items-start justify-between gap-3 py-2.5">
+                <div class="min-w-0">
+                  <p class="text-sm font-medium text-ink">{{ task.title }}</p>
+                  <p class="mt-0.5 text-xs text-muted">{{ task.get_priority_display }}{% if task.due_at %} · {{ task.due_at|date:"d/m/Y H:i" }}{% endif %}{% if task.assignee %} · {{ task.assignee }}{% endif %}</p>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                  {% include "components/data_display/status_badge.html" with label=task.get_status_display variant=task.status_variant %}
+                  {% if can_manage_tasks and task.status != "done" and task.status != "cancelled" %}
+                    <form method="post" action="{% url 'crm:task_complete' task.public_id %}">
+                      {% csrf_token %}
+                      <button type="submit" class="rounded-lg p-1.5 text-muted hover:bg-accent-light hover:text-primary" title="Marcar como concluída" aria-label="Marcar {{ task.title }} como concluída">{% icon "square-check" "size-4" %}</button>
+                    </form>
+                  {% endif %}
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="mt-3 text-sm text-muted">Sem tarefas para este contacto.</p>
+        {% endif %}
+      </section>
+
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="cartao-leads">
+        <div class="flex items-center justify-between gap-3">
+          <h2 id="cartao-leads" class="text-card-title font-semibold text-ink">Leads</h2>
+          {% if can_manage_leads %}
+            <a href="{% url 'crm:lead_create' %}?contact={{ contact.pk }}" class="text-sm font-medium text-primary hover:underline">Novo</a>
+          {% endif %}
+        </div>
+        {% if leads %}
+          <ul class="mt-3 divide-y divide-border">
+            {% for lead in leads %}
+              <li class="flex items-center justify-between gap-3 py-2.5">
+                <div class="min-w-0">
+                  {% if can_manage_leads %}
+                    <a href="{% url 'crm:lead_update' lead.public_id %}" class="text-sm font-medium text-primary hover:underline">{{ lead.title }}</a>
+                  {% else %}
+                    <p class="text-sm font-medium text-ink">{{ lead.title }}</p>
+                  {% endif %}
+                  <p class="mt-0.5 text-xs text-muted">{{ lead.get_priority_display }}{% if lead.estimated_value %} · {{ lead.estimated_value }} Kz{% endif %}</p>
+                </div>
+                {% include "components/data_display/status_badge.html" with label=lead.get_status_display variant=lead.status_variant %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="mt-3 text-sm text-muted">Sem leads associados.</p>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+{% endblock %}

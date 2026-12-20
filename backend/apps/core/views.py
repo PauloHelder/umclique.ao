@@ -12,6 +12,8 @@ from django.db import connections
 from django.http import HttpRequest, JsonResponse
 from django.views.generic import TemplateView
 
+from apps.crm.models import Contact
+from apps.crm.services import scoped_contacts
 from apps.notifications.services import recent_notifications, unread_count
 from apps.organizations.mixins import TenantPermissionRequiredMixin
 from apps.organizations.models import Membership
@@ -75,10 +77,22 @@ class HomeView(TenantPermissionRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         user, membership = self.request.user, self.request.membership
         show_members = has_permission(user, "members.view", membership)
+        show_contacts = has_permission(user, "contacts.view", membership)
         memberships = Membership.objects.all()
+        is_agent = (
+            membership is not None
+            and membership.role is not None
+            and membership.role.key == "agent"
+            and not user.is_platform_admin
+        )
         context.update(
             organization=self.request.organization,
             show_members=show_members,
+            show_contacts=show_contacts,
+            contact_count=scoped_contacts(Contact.objects.all(), user, membership).count()
+            if show_contacts
+            else 0,
+            contacts_period="Atribuídos a ti" if is_agent else "Na organização",
             active_members=memberships.filter(status=Membership.Status.ACTIVE).count()
             if show_members
             else 0,

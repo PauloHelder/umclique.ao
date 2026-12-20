@@ -1,0 +1,27 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}{% if is_edit %}Editar tarefa{% else %}Nova tarefa{% endif %} — umclique{% endblock %}
+{% block content %}
+  {% if is_edit %}
+    {% include "components/layout/page_intro.html" with title="Editar tarefa" lead="Actualiza o prazo, o responsável e o estado da tarefa." %}
+  {% else %}
+    {% include "components/layout/page_intro.html" with title="Nova tarefa" lead="Cria uma tarefa e associa-a a um contacto e a um responsável." %}
+  {% endif %}
+
+  <form method="post" action="{% if is_edit %}{% url 'crm:task_update' object.public_id %}{% else %}{% url 'crm:task_create' %}{% endif %}" class="max-w-3xl rounded-xl border border-border bg-surface p-6 shadow-card">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}
+      <div class="mb-5">{% include "components/feedback/alert.html" with variant="error" text=error %}</div>
+    {% endfor %}
+    <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+      {% for field in form %}
+        <div{% if field.name == "title" or field.name == "description" %} class="sm:col-span-2"{% endif %}>
+          {% include "components/forms/field.html" with field=field %}
+        </div>
+      {% endfor %}
+    </div>
+    <div class="mt-6 flex items-center justify-between gap-3">
+      <a href="{% url 'crm:task_list' %}" class="text-sm font-medium text-muted hover:text-ink hover:underline">Cancelar</a>
+      {% include "components/buttons/button.html" with label="Guardar tarefa" %}
+    </div>
+  </form>
+{% endblock %}

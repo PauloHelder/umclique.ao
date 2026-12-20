@@ -1,4 +1,5 @@
 """Validação da matriz de permissões e sincronização com docs/PERMISSIONS_MATRIX.md."""
+
 import re
 from pathlib import Path
 
@@ -43,6 +44,28 @@ def test_todas_as_permissoes_estao_semeadas_na_base_de_dados():
 def test_todos_os_papeis_do_sistema_estao_criados():
     papeis_db = set(Role.objects.filter(is_system=True).values_list("key", flat=True))
     assert papeis_db == set(SYSTEM_ROLES.keys())
+
+
+def test_papeis_de_cada_permissao_estao_sincronizados_com_o_markdown():
+    """A matriz em código tem de ter exactamente os mesmos papéis que o documento."""
+    conteudo = DOC_PATH.read_text(encoding="utf-8")
+    marca = "\u2705"
+    colunas = ["owner", "admin", "supervisor", "agent", "marketing_manager", "analyst"]
+    esperado = {}
+    for line in conteudo.splitlines():
+        match = re.match(r"\|\s*`([a-z_0-9]+\.[a-z_0-9.]+)`[^|]*\|(.*)\|\s*$", line)
+        if not match:
+            continue
+        cells = [cell.strip() for cell in match.group(2).split("|")]
+        if len(cells) != len(colunas):
+            continue  # tabelas fora da matriz papel × permissão (ex.: módulo 13)
+        esperado[match.group(1)] = {colunas[i] for i, cell in enumerate(cells) if marca in cell}
+
+    obtido = {
+        key: set(roles) for entries in PERMISSION_MATRIX.values() for key, _, _, roles in entries
+    }
+    assert esperado, "Não foram encontradas linhas da matriz de papéis"
+    assert {key: obtido[key] for key in esperado} == esperado
 
 
 def test_owner_tem_acesso_a_gestao_e_faturacao(workspace):

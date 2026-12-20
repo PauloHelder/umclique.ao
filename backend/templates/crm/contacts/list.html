@@ -1,0 +1,108 @@
+{% extends "base/dashboard_base.html" %}
+{% load ui_tags %}
+{% block title %}Contactos — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Contactos" lead="Contactos, leads e histórico de relacionamento da organização." %}
+
+  <div class="mb-5 flex flex-wrap items-center gap-2">
+    {% if can_create %}
+      {% url 'crm:contact_create' as contact_create_url %}
+      {% include "components/buttons/button.html" with label="Novo contacto" href=contact_create_url %}
+    {% endif %}
+    {% if can_import %}
+      {% url 'crm:contact_import' as contact_import_url %}
+      {% include "components/buttons/button.html" with label="Importar CSV" href=contact_import_url variant="secondary" %}
+    {% endif %}
+    {% if can_export %}
+      <a href="{% url 'crm:contact_export' %}{% if query_string %}?{{ query_string }}{% endif %}" class="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm font-medium text-primary transition hover:bg-accent-light">Exportar CSV</a>
+    {% endif %}
+    <span class="flex-1"></span>
+    {% if can_manage_tags %}
+      <a href="{% url 'crm:tag_list' %}" class="text-sm font-medium text-primary hover:underline">Etiquetas</a>
+    {% endif %}
+    {% if can_manage_fields %}
+      <a href="{% url 'crm:custom_field_list' %}" class="text-sm font-medium text-primary hover:underline">Campos personalizados</a>
+    {% endif %}
+  </div>
+
+  <form method="get" action="{% url 'crm:contact_list' %}" class="mb-5 grid gap-3 rounded-xl border border-border bg-surface p-4 shadow-card sm:grid-cols-2 lg:grid-cols-5">
+    <input type="search" name="q" value="{{ filters.q|default:'' }}" placeholder="Pesquisar nome, telefone, email…" aria-label="Pesquisar contactos" class="sm:col-span-2">
+    <select name="status" aria-label="Filtrar por estado">
+      <option value="">Todos os estados</option>
+      {% for value, label in statuses %}
+        <option value="{{ value }}"{% if filters.status == value %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="owner" aria-label="Filtrar por responsável">
+      <option value="">Todos os responsáveis</option>
+      {% for owner in owners %}
+        <option value="{{ owner.pk }}"{% if filters.owner == owner.pk|stringformat:"s" %} selected{% endif %}>{{ owner }}</option>
+      {% endfor %}
+    </select>
+    <select name="tag" aria-label="Filtrar por etiqueta">
+      <option value="">Todas as etiquetas</option>
+      {% for tag in tags %}
+        <option value="{{ tag.pk }}"{% if filters.tag == tag.pk|stringformat:"s" %} selected{% endif %}>{{ tag.name }}</option>
+      {% endfor %}
+    </select>
+    <div class="flex items-center gap-2 sm:col-span-2 lg:col-span-5">
+      {% include "components/buttons/button.html" with label="Filtrar" variant="secondary" %}
+      <a href="{% url 'crm:contact_list' %}" class="text-sm font-medium text-muted hover:text-ink hover:underline">Limpar filtros</a>
+      <span class="ml-auto text-sm text-muted tabular-nums">{{ page_obj.paginator.count }} contacto(s)</span>
+    </div>
+  </form>
+
+  {% if contacts %}
+    <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+      <table class="min-w-full divide-y divide-border text-sm">
+        <thead class="bg-background/60 text-left text-xs uppercase tracking-wide text-muted">
+          <tr>
+            <th scope="col" class="px-4 py-3 font-medium">Contacto</th>
+            <th scope="col" class="px-4 py-3 font-medium">Telefone</th>
+            <th scope="col" class="px-4 py-3 font-medium">Email</th>
+            <th scope="col" class="px-4 py-3 font-medium">Estado</th>
+            <th scope="col" class="px-4 py-3 font-medium">Responsável</th>
+            <th scope="col" class="px-4 py-3 font-medium">Etiquetas</th>
+            <th scope="col" class="px-4 py-3 font-medium">Última interacção</th>
+            <th scope="col" class="px-4 py-3 font-medium"><span class="sr-only">Acções</span></th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border">
+          {% for contact in contacts %}
+            <tr class="hover:bg-background/50">
+              <td class="px-4 py-3">
+                <a href="{% url 'crm:contact_detail' contact.public_id %}" class="font-medium text-primary hover:underline">{{ contact.full_name }}</a>
+                {% if contact.company %}<p class="text-xs text-muted">{{ contact.company }}</p>{% endif %}
+              </td>
+              <td class="whitespace-nowrap px-4 py-3 text-ink">{{ contact.phone|default:"—" }}</td>
+              <td class="px-4 py-3 text-ink">{{ contact.email|default:"—" }}</td>
+              <td class="whitespace-nowrap px-4 py-3">{% include "components/data_display/status_badge.html" with label=contact.get_status_display variant=contact.status_variant %}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-ink">{{ contact.owner|default:"—" }}</td>
+              <td class="px-4 py-3">
+                {% for tag in contact.tags.all %}
+                  <span class="mr-1 inline-flex items-center gap-1 rounded-full bg-neutral-bg px-2 py-0.5 text-xs text-ink"><span class="size-2 rounded-full" style="background-color: {{ tag.color }}"></span>{{ tag.name }}</span>
+                {% empty %}
+                  <span class="text-muted">—</span>
+                {% endfor %}
+              </td>
+              <td class="whitespace-nowrap px-4 py-3 text-ink">{{ contact.last_interaction_at|date:"d/m/Y H:i"|default:"—" }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-right">
+                {% if can_edit %}
+                  <a href="{% url 'crm:contact_update' contact.public_id %}" class="text-sm font-medium text-primary hover:underline">Editar</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "components/navigation/pagination.html" with page_obj=page_obj query_string=query_string %}
+  {% else %}
+    {% if can_create %}
+      {% url 'crm:contact_create' as contact_create_url %}
+      {% include "components/data_display/empty_state.html" with icon="contact" title="Sem contactos" text="Cria um contacto ou importa uma lista em CSV." action_label="Novo contacto" action_href=contact_create_url %}
+    {% else %}
+      {% include "components/data_display/empty_state.html" with icon="contact" title="Sem contactos" text="Ainda não existem contactos nesta organização." %}
+    {% endif %}
+  {% endif %}
+{% endblock %}

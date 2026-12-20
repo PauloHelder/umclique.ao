@@ -1,0 +1,61 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Etiquetas — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Etiquetas" lead="Organiza os contactos por etiquetas da organização." %}
+
+  <div class="grid gap-4 lg:grid-cols-3">
+    {% if can_manage %}
+      <form method="post" action="{% url 'crm:tag_list' %}" class="rounded-xl border border-border bg-surface p-6 shadow-card">
+        {% csrf_token %}
+        <h2 class="text-card-title font-semibold text-ink">Nova etiqueta</h2>
+        <div class="mt-4 space-y-4">
+          {% include "components/forms/field.html" with field=form.name %}
+          {% include "components/forms/field.html" with field=form.color %}
+        </div>
+        <div class="mt-5">
+          {% include "components/buttons/button.html" with label="Criar etiqueta" full_width=True %}
+        </div>
+      </form>
+    {% endif %}
+
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card {% if can_manage %}lg:col-span-2{% else %}lg:col-span-3{% endif %}" aria-labelledby="lista-etiquetas">
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="lista-etiquetas" class="text-card-title font-semibold text-ink">Etiquetas da organização</h2>
+        <a href="{% url 'crm:contact_list' %}" class="text-sm font-medium text-primary hover:underline">Voltar aos contactos</a>
+      </div>
+      {% if tags %}
+        <table class="mt-4 min-w-full divide-y divide-border text-sm">
+          <thead class="text-left text-xs uppercase tracking-wide text-muted">
+            <tr>
+              <th scope="col" class="py-2 font-medium">Etiqueta</th>
+              <th scope="col" class="py-2 font-medium">Contactos</th>
+              {% if can_manage %}<th scope="col" class="py-2 font-medium"><span class="sr-only">Acções</span></th>{% endif %}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-border">
+            {% for tag in tags %}
+              <tr>
+                <td class="py-3">
+                  <span class="inline-flex items-center gap-2 text-ink"><span class="size-3 rounded-full" style="background-color: {{ tag.color }}"></span>{{ tag.name }}</span>
+                </td>
+                <td class="py-3 tabular-nums text-ink">{{ tag.contact_count }}</td>
+                {% if can_manage %}
+                  <td class="py-3 text-right">
+                    <form method="post" action="{% url 'crm:tag_delete' tag.pk %}" x-data @submit="if (!confirm('Eliminar a etiqueta {{ tag.name|escapejs }}? Os contactos mantêm-se.')) $event.preventDefault()">
+                      {% csrf_token %}
+                      {% include "components/buttons/button.html" with label="Eliminar" variant="ghost" %}
+                    </form>
+                  </td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <div class="mt-4">
+          {% include "components/data_display/empty_state.html" with icon="tags" title="Sem etiquetas" text="Cria etiquetas para classificar os contactos." %}
+        </div>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

@@ -1578,7 +1578,7 @@ Objectivo: construir uma base SaaS funcional e o primeiro produto comercializáv
 - Importação validada.
 - Histórico de operações.
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ### SPRINT 05 — WhatsApp Integration
 

@@ -1,0 +1,15 @@
+{% comment %}Paginação. Parâmetros: page_obj, query_string.{% endcomment %}
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted" aria-label="Paginação">
+  <p>A mostrar {{ page_obj.start_index }}–{{ page_obj.end_index }} de {{ page_obj.paginator.count }}</p>
+  <div class="flex items-center gap-3">
+    {% if page_obj.has_previous %}
+      <a href="?{% if query_string %}{{ query_string }}&{% endif %}page={{ page_obj.previous_page_number }}" class="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-primary hover:bg-accent-light">Anterior</a>
+    {% endif %}
+    <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}
+      <a href="?{% if query_string %}{{ query_string }}&{% endif %}page={{ page_obj.next_page_number }}" class="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-primary hover:bg-accent-light">Seguinte</a>
+    {% endif %}
+  </div>
+</nav>
+{% endif %}

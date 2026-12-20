@@ -6,6 +6,7 @@ da key». O módulo é o número do módulo PRD (01–13).
 `tests/test_permissions.py` lê o Markdown e compara com esta tabela, para que nunca
 fiquem dessincronizadas.
 """
+
 from apps.organizations.models import Membership, Role
 
 # Papéis do sistema (PRD Módulo 02): Owner · Admin · Supervisor · Agent · Marketing Manager · Analyst
@@ -49,8 +50,8 @@ PERMISSION_MATRIX: dict[str, list[tuple[str, str, str | None, tuple[str, ...]]]]
         ("contacts.update", "Editar contactos", None, OW_AD_SU_AG_MM),
         ("contacts.delete", "Eliminar contactos", None, OW_AD),
         ("contacts.import", "Importar contactos", None, OW_AD_SU + ("marketing_manager",)),
-        ("contacts.export", "Exportar contactos", None, ALL),
-        ("leads.view", "Ver leads", None, OW_AD_SU_AG_MM),
+        ("contacts.export", "Exportar contactos", None, OW_AD_SU_MM_AN),
+        ("leads.view", "Ver leads", None, ALL),
         ("leads.manage", "Gerir leads", None, OW_AD_SU_AG_MM),
         ("pipeline.view", "Ver pipeline", None, ALL),
         ("pipeline.manage", "Gerir pipeline", None, OW_AD_SU),

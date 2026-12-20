@@ -1,0 +1,47 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Campos personalizados — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Campos personalizados" lead="Campos adicionais dos contactos, configuráveis por organização." %}
+
+  <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
+    <a href="{% url 'crm:contact_list' %}" class="text-sm font-medium text-muted hover:text-ink hover:underline">Voltar aos contactos</a>
+    {% url 'crm:custom_field_create' as create_url %}
+    {% include "components/buttons/button.html" with label="Novo campo" href=create_url %}
+  </div>
+
+  {% if fields %}
+    <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+      <table class="min-w-full divide-y divide-border text-sm">
+        <thead class="bg-background/60 text-left text-xs uppercase tracking-wide text-muted">
+          <tr>
+            <th scope="col" class="px-4 py-3 font-medium">Rótulo</th>
+            <th scope="col" class="px-4 py-3 font-medium">Chave</th>
+            <th scope="col" class="px-4 py-3 font-medium">Tipo</th>
+            <th scope="col" class="px-4 py-3 font-medium">Obrigatório</th>
+            <th scope="col" class="px-4 py-3 font-medium">Ordem</th>
+            <th scope="col" class="px-4 py-3 font-medium">Estado</th>
+            <th scope="col" class="px-4 py-3 font-medium"><span class="sr-only">Acções</span></th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border">
+          {% for field in fields %}
+            <tr class="hover:bg-background/50">
+              <td class="px-4 py-3 font-medium text-ink">{{ field.label }}</td>
+              <td class="px-4 py-3 font-mono text-xs text-muted">{{ field.key }}</td>
+              <td class="px-4 py-3 text-ink">{{ field.get_field_type_display }}</td>
+              <td class="px-4 py-3 text-ink">{{ field.is_required|yesno:"Sim,Não" }}</td>
+              <td class="px-4 py-3 tabular-nums text-ink">{{ field.position }}</td>
+              <td class="px-4 py-3">{% include "components/data_display/status_badge.html" with label=field.is_active|yesno:"Activo,Inactivo" variant=field.is_active|yesno:"success,neutral" %}</td>
+              <td class="px-4 py-3 text-right">
+                <a href="{% url 'crm:custom_field_update' field.pk %}" class="text-sm font-medium text-primary hover:underline">Editar</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {% url 'crm:custom_field_create' as create_url %}
+    {% include "components/data_display/empty_state.html" with icon="sliders-horizontal" title="Sem campos personalizados" text="Acrescenta campos próprios ao formulário de contacto." action_label="Novo campo" action_href=create_url %}
+  {% endif %}
+{% endblock %}

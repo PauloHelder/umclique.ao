@@ -1,0 +1,56 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Importar contactos — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Importar contactos" lead="Importa uma lista de contactos a partir de um ficheiro CSV (UTF-8)." %}
+
+  <div class="grid gap-4 lg:grid-cols-3">
+    <form method="post" enctype="multipart/form-data" class="rounded-xl border border-border bg-surface p-6 shadow-card lg:col-span-2">
+      {% csrf_token %}
+      {% for error in form.non_field_errors %}
+        <div class="mb-5">{% include "components/feedback/alert.html" with variant="error" text=error %}</div>
+      {% endfor %}
+      {% include "components/forms/field.html" with field=form.file %}
+      <div class="mt-6 flex items-center justify-between gap-3">
+        <a href="{% url 'crm:contact_list' %}" class="text-sm font-medium text-muted hover:text-ink hover:underline">Voltar aos contactos</a>
+        {% include "components/buttons/button.html" with label="Importar" %}
+      </div>
+    </form>
+
+    <aside class="rounded-xl border border-border bg-surface p-5 shadow-card text-sm">
+      <h2 class="text-card-title font-semibold text-ink">Formato esperado</h2>
+      <p class="mt-2 text-muted">Primeira linha com os nomes das colunas:</p>
+      <ul class="mt-3 space-y-1.5 text-ink">
+        <li><code>first_name</code> — obrigatória</li>
+        <li><code>last_name</code></li>
+        <li><code>phone</code> — normalizado para E.164</li>
+        <li><code>email</code>, <code>company</code></li>
+        <li><code>source</code>, <code>category</code>, <code>status</code></li>
+        <li><code>tags</code> — separadas por <code>;</code></li>
+      </ul>
+      <p class="mt-3 text-muted">Contactos com telefone já existente são ignorados. Linhas inválidas são reportadas sem interromper as restantes.</p>
+    </aside>
+  </div>
+
+  {% if result %}
+    <section class="mt-6 rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="resultado-importacao">
+      <h2 id="resultado-importacao" class="text-card-title font-semibold text-ink">Resultado da importação</h2>
+      <div class="mt-4 grid gap-3 sm:grid-cols-3">
+        {% include "components/data_display/stat_card.html" with title="Importados" value=result.created icon="upload" %}
+        {% include "components/data_display/stat_card.html" with title="Ignorados (duplicados)" value=result.skipped icon="inbox" %}
+        {% include "components/data_display/stat_card.html" with title="Linhas com erro" value=result.errors|length icon="circle-alert" %}
+      </div>
+      {% if result.errors %}
+        <table class="mt-5 min-w-full divide-y divide-border text-sm">
+          <thead class="text-left text-xs uppercase tracking-wide text-muted">
+            <tr><th scope="col" class="py-2 font-medium">Linha</th><th scope="col" class="py-2 font-medium">Erro</th></tr>
+          </thead>
+          <tbody class="divide-y divide-border">
+            {% for error in result.errors %}
+              <tr><td class="py-2 pr-4 tabular-nums text-muted">{{ error.line }}</td><td class="py-2 text-danger">{{ error.message }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,80 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Leads — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Leads" lead="Oportunidades comerciais em acompanhamento." %}
+
+  {% if can_manage %}
+    <div class="mb-5">
+      {% url 'crm:lead_create' as create_url %}
+      {% include "components/buttons/button.html" with label="Novo lead" href=create_url %}
+    </div>
+  {% endif %}
+
+  <form method="get" action="{% url 'crm:lead_list' %}" class="mb-5 grid gap-3 rounded-xl border border-border bg-surface p-4 shadow-card sm:grid-cols-2 lg:grid-cols-4">
+    <input type="search" name="q" value="{{ filters.q|default:'' }}" placeholder="Pesquisar título, origem ou contacto…" aria-label="Pesquisar leads" class="lg:col-span-2">
+    <select name="status" aria-label="Filtrar por estado">
+      <option value="">Todos os estados</option>
+      {% for value, label in statuses %}
+        <option value="{{ value }}"{% if filters.status == value %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <div class="flex items-center gap-2">
+      {% include "components/buttons/button.html" with label="Filtrar" variant="secondary" %}
+      <a href="{% url 'crm:lead_list' %}" class="text-sm font-medium text-muted hover:text-ink hover:underline">Limpar</a>
+    </div>
+  </form>
+
+  {% if leads %}
+    <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+      <table class="min-w-full divide-y divide-border text-sm">
+        <thead class="bg-background/60 text-left text-xs uppercase tracking-wide text-muted">
+          <tr>
+            <th scope="col" class="px-4 py-3 font-medium">Lead</th>
+            <th scope="col" class="px-4 py-3 font-medium">Contacto</th>
+            <th scope="col" class="px-4 py-3 font-medium">Estado</th>
+            <th scope="col" class="px-4 py-3 font-medium">Interesse</th>
+            <th scope="col" class="px-4 py-3 font-medium">Prioridade</th>
+            <th scope="col" class="px-4 py-3 font-medium">Responsável</th>
+            <th scope="col" class="px-4 py-3 font-medium">Valor</th>
+            <th scope="col" class="px-4 py-3 font-medium">Criado em</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border">
+          {% for lead in leads %}
+            <tr class="hover:bg-background/50">
+              <td class="px-4 py-3">
+                {% if can_manage %}
+                  <a href="{% url 'crm:lead_update' lead.public_id %}" class="font-medium text-primary hover:underline">{{ lead.title }}</a>
+                {% else %}
+                  <span class="font-medium text-ink">{{ lead.title }}</span>
+                {% endif %}
+                {% if lead.origin %}<p class="text-xs text-muted">{{ lead.origin }}</p>{% endif %}
+              </td>
+              <td class="whitespace-nowrap px-4 py-3">
+                {% if lead.contact %}
+                  <a href="{% url 'crm:contact_detail' lead.contact.public_id %}" class="text-primary hover:underline">{{ lead.contact.full_name }}</a>
+                {% else %}
+                  <span class="text-muted">—</span>
+                {% endif %}
+              </td>
+              <td class="whitespace-nowrap px-4 py-3">{% include "components/data_display/status_badge.html" with label=lead.get_status_display variant=lead.status_variant %}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-ink">{{ lead.get_interest_level_display }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-ink">{{ lead.get_priority_display }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-ink">{{ lead.owner|default:"—" }}</td>
+              <td class="whitespace-nowrap px-4 py-3 tabular-nums text-ink">{% if lead.estimated_value %}{{ lead.estimated_value }}{% else %}—{% endif %}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-ink">{{ lead.created_at|date:"d/m/Y" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "components/navigation/pagination.html" with page_obj=page_obj query_string=query_string %}
+  {% else %}
+    {% if can_manage %}
+      {% url 'crm:lead_create' as create_url %}
+      {% include "components/data_display/empty_state.html" with icon="target" title="Sem leads" text="Cria um lead para acompanhar uma oportunidade." action_label="Novo lead" action_href=create_url %}
+    {% else %}
+      {% include "components/data_display/empty_state.html" with icon="target" title="Sem leads" text="Ainda não existem leads nesta organização." %}
+    {% endif %}
+  {% endif %}
+{% endblock %}
