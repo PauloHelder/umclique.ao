@@ -893,11 +893,47 @@ def _process_inbound_message(
     )
     preview = _preview(inbound.body, message_type)
     with transaction.atomic():
+        active_statuses = [Conversation.Status.OPEN, Conversation.Status.PENDING]
         conversation = Conversation.objects.filter(
-            channel=channel,
-            contact=contact,
-            status__in=[Conversation.Status.OPEN, Conversation.Status.PENDING],
+            channel=channel, contact=contact, status__in=active_statuses
         ).first()
+        if conversation is None:
+            # Reabertura pelo cliente: uma conversa resolvida volta a `open` em vez de
+            # criar outra (PRD Módulo 05). Conversas `closed` exigem nova conversa.
+            resolved = (
+                Conversation.objects.filter(
+                    channel=channel,
+                    contact=contact,
+                    status=Conversation.Status.RESOLVED,
+                )
+                .order_by("-resolved_at", "-id")
+                .first()
+            )
+            if resolved is not None:
+                try:
+                    with transaction.atomic():
+                        reopened = Conversation.objects.filter(
+                            pk=resolved.pk, status=Conversation.Status.RESOLVED
+                        ).update(
+                            status=Conversation.Status.OPEN,
+                            resolved_at=None,
+                            closed_at=None,
+                            is_unread=True,
+                            updated_at=now,
+                        )
+                except IntegrityError:
+                    reopened = 0
+                if reopened:
+                    resolved.status = Conversation.Status.OPEN
+                    resolved.resolved_at = None
+                    resolved.closed_at = None
+                    resolved.is_unread = True
+                    resolved.updated_at = now
+                    conversation = resolved
+                else:
+                    conversation = Conversation.objects.filter(
+                        channel=channel, contact=contact, status__in=active_statuses
+                    ).first()
         if conversation is None:
             try:
                 with transaction.atomic():
@@ -915,7 +951,7 @@ def _process_inbound_message(
                 conversation = Conversation.objects.get(
                     channel=channel,
                     contact=contact,
-                    status__in=[Conversation.Status.OPEN, Conversation.Status.PENDING],
+                    status__in=active_statuses,
                 )
         try:
             with transaction.atomic():

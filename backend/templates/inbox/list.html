@@ -1,0 +1,85 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Inbox — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Inbox" lead="Conversas omnichannel da organização, num único ambiente de atendimento." %}
+
+  <div class="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    {% include "components/data_display/stat_card.html" with title="Conversas abertas" value=stats.open icon="message-circle" %}
+    {% include "components/data_display/stat_card.html" with title="Não lidas" value=stats.unread icon="bell" %}
+    {% include "components/data_display/stat_card.html" with title="Sem responsável" value=stats.unassigned icon="user-round" %}
+    {% include "components/data_display/stat_card.html" with title="Resolvidas" value=stats.resolved icon="circle-check" %}
+  </div>
+
+  <div class="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+    <section class="overflow-hidden rounded-xl border border-border bg-surface shadow-card" aria-labelledby="lista-conversas">
+      <div class="border-b border-border px-4 py-3">
+        <h2 id="lista-conversas" class="text-card-title font-semibold text-ink">Lista de conversas</h2>
+        <p class="mt-0.5 text-xs text-muted tabular-nums">{{ page_obj.paginator.count }} conversa(s) · actualização automática</p>
+      </div>
+
+      <form method="get" action="{% url 'inbox:conversation_list' %}" class="space-y-3 border-b border-border p-4">
+        <div>
+          <label for="inbox-q" class="sr-only">Pesquisar conversas</label>
+          <input id="inbox-q" type="search" name="q" value="{{ filters.q|default:'' }}" placeholder="Pesquisar contacto, telefone ou mensagem…">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="inbox-status" class="sr-only">Estado</label>
+            <select id="inbox-status" name="status">
+              <option value="">Todos os estados</option>
+              {% for value, label in statuses %}
+                <option value="{{ value }}"{% if filters.status == value %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="inbox-assignment" class="sr-only">Responsável</label>
+            <select id="inbox-assignment" name="assignment">
+              <option value="">Todos os responsáveis</option>
+              <option value="mine"{% if filters.assignment == "mine" %} selected{% endif %}>Minhas</option>
+              <option value="unassigned"{% if filters.assignment == "unassigned" %} selected{% endif %}>Sem responsável</option>
+              <option value="assigned"{% if filters.assignment == "assigned" %} selected{% endif %}>Atribuídas</option>
+            </select>
+          </div>
+          <div>
+            <label for="inbox-channel" class="sr-only">Canal</label>
+            <select id="inbox-channel" name="channel">
+              <option value="">Todos os canais</option>
+              {% for channel in channels %}
+                <option value="{{ channel.pk }}"{% if filters.channel == channel.pk|stringformat:'s' %} selected{% endif %}>{{ channel.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="inbox-label" class="sr-only">Etiqueta</label>
+            <select id="inbox-label" name="label">
+              <option value="">Todas as etiquetas</option>
+              {% for label in labels %}
+                <option value="{{ label.pk }}"{% if filters.label == label.pk|stringformat:'s' %} selected{% endif %}>{{ label.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-sm text-muted">
+          <input type="checkbox" name="unread" value="1" class="size-4 rounded border-border"{% if filters.unread == "1" %} checked{% endif %}>
+          Apenas não lidas
+        </label>
+        <div class="flex flex-wrap items-center gap-2">
+          {% include "components/buttons/button.html" with label="Filtrar" variant="secondary" %}
+          <a href="{% url 'inbox:conversation_list' %}" class="text-sm font-medium text-muted hover:text-ink hover:underline">Limpar filtros</a>
+        </div>
+      </form>
+
+      <div id="inbox-conversation-list" class="max-h-[70vh] overflow-y-auto" hx-get="{% url 'inbox:conversation_list_panel' %}{% if panel_query %}?{{ panel_query }}{% endif %}" hx-trigger="every {{ poll_interval_ms }}ms" hx-swap="innerHTML">
+        {% include "inbox/_conversation_list.html" %}
+      </div>
+    </section>
+
+    <section class="hidden min-h-[320px] items-center justify-center rounded-xl border border-border bg-surface p-8 shadow-card lg:flex" aria-label="Conversa seleccionada">
+      <div class="max-w-sm text-center">
+        <p class="text-base font-semibold text-ink">Selecciona uma conversa</p>
+        <p class="mt-1 text-sm text-muted">Escolhe uma conversa na lista para consultar o histórico, responder e gerir a atribuição.</p>
+      </div>
+    </section>
+  </div>
+{% endblock %}

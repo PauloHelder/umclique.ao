@@ -1,0 +1,12 @@
+{% if conversations %}
+  <div class="divide-y divide-border">
+    {% for conversation in conversations %}
+      {% include "inbox/_conversation_item.html" %}
+    {% endfor %}
+  </div>
+  {% include "components/navigation/pagination.html" with page_obj=page_obj query_string=query_string %}
+{% else %}
+  <div class="p-4">
+    {% include "components/data_display/empty_state.html" with icon="inbox" title="Sem conversas" text="Ainda não existem conversas com estes filtros." %}
+  </div>
+{% endif %}

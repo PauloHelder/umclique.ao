@@ -453,3 +453,100 @@ class Message(TenantModel):
             self.Status.READ: "success",
             self.Status.FAILED: "danger",
         }.get(self.status, "neutral")
+
+
+class ConversationAssignment(TenantModel):
+    """Histórico imutável de atribuições/transferências de conversa (DATABASE_DESIGN.md §5)."""
+
+    class Action(models.TextChoices):
+        ASSIGNED = "assigned", "Atribuída"
+        TRANSFERRED = "transferred", "Transferida"
+        UNASSIGNED = "unassigned", "Sem responsável"
+
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.CASCADE, related_name="assignments"
+    )
+    from_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+    to_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+    action = models.CharField(max_length=20, choices=Action.choices)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="conversation_assignments",
+    )
+
+    # Histórico imutável (como `Message`): sem `updated_at`.
+    updated_at = None
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["tenant", "conversation", "created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_action_display()} · conversa {self.conversation_id}"
+
+
+class InternalNote(TenantModel):
+    """Nota interna sobre uma conversa — visível apenas à equipa, nunca ao contacto."""
+
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.CASCADE, related_name="internal_notes"
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="conversation_notes",
+    )
+    body = models.TextField()
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes = [
+            models.Index(fields=["tenant", "conversation", "created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return self.body[:60]
+
+
+class ConversationLabel(TenantModel):
+    """Etiqueta aplicada a uma conversa (reutiliza as etiquetas de contacto do CRM)."""
+
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.CASCADE, related_name="labels"
+    )
+    tag = models.ForeignKey(
+        "crm.ContactTag", on_delete=models.CASCADE, related_name="conversation_links"
+    )
+
+    class Meta:
+        ordering = ["tag__name", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["conversation", "tag"], name="whatsapp_conversation_label_uniq"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["tenant", "tag"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.conversation_id}: {self.tag}"

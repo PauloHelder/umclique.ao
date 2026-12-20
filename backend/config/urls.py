@@ -11,6 +11,7 @@ urlpatterns = [
     path("notifications/", include("apps.notifications.urls")),
     path("crm/", include("apps.crm.urls")),
     path("whatsapp/", include("apps.whatsapp.urls")),
+    path("inbox/", include("apps.whatsapp.inbox_urls")),
     path("webhooks/meta/whatsapp/", webhook_views.meta_webhook, name="webhook_meta_whatsapp"),
     path("webhooks/evolution/", webhook_views.evolution_webhook, name="webhook_evolution"),
     path("api/v1/", include("apps.accounts.api_urls")),
