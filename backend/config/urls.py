@@ -30,4 +30,5 @@ urlpatterns = [
     path("api/v1/", include("apps.analytics.api_urls")),
     path("api/v1/", include("apps.billing.api_urls")),
     path("api/v1/", include("apps.platform_admin.api_urls")),
+    path("api/v1/", include("apps.customer_success.api_urls")),
 ]

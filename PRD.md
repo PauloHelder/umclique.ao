@@ -1829,7 +1829,7 @@ Objectivo: transformar o umclique num SaaS comercialmente gerível.
 
 ## FASE 04 — ESTABILIZAÇÃO E CRESCIMENTO
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ### SPRINT 15 — Security, Performance & Quality
 
