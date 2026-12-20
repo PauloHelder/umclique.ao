@@ -42,6 +42,7 @@ LOCAL_APPS = [
     "apps.organizations",
     "apps.notifications",
     "apps.crm",
+    "apps.whatsapp",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -145,6 +146,21 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = env.int("CELERY_TASK_TIME_LIMIT", default=300)
 CELERY_TASK_SOFT_TIME_LIMIT = env.int("CELERY_TASK_SOFT_TIME_LIMIT", default=280)
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+
+# WhatsApp — credenciais dos canais cifradas em BD (DATABASE_DESIGN.md §5).
+# Em produção definir WHATSAPP_ENCRYPTION_KEY (chave Fernet); sem ela é derivada de SECRET_KEY.
+WHATSAPP_ENCRYPTION_KEY = env("WHATSAPP_ENCRYPTION_KEY", default="")
+# Meta WhatsApp Cloud API
+META_APP_SECRET = env("META_APP_SECRET", default="")
+META_WEBHOOK_VERIFY_TOKEN = env("META_WEBHOOK_VERIFY_TOKEN", default="")
+META_ACCESS_TOKEN = env("META_ACCESS_TOKEN", default="")
+META_GRAPH_API_VERSION = env("META_GRAPH_API_VERSION", default="v21.0")
+# Evolution API (opcional)
+EVOLUTION_API_URL = env("EVOLUTION_API_URL", default="")
+EVOLUTION_API_KEY = env("EVOLUTION_API_KEY", default="")
+# Janela de atendimento para mensagens livres (horas) e timeout HTTP dos provedores.
+WHATSAPP_SERVICE_WINDOW_HOURS = env.int("WHATSAPP_SERVICE_WINDOW_HOURS", default=24)
+WHATSAPP_HTTP_TIMEOUT = env.int("WHATSAPP_HTTP_TIMEOUT", default=10)
 
 # Internacionalização
 TIME_ZONE = env("DJANGO_TIME_ZONE", default="Africa/Luanda")

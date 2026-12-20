@@ -13,6 +13,7 @@ class NavItem:
     url_name: str
     icon: str
     permission: str | None = None
+    active_prefix: str | None = None
 
 
 NAVIGATION = (
@@ -20,6 +21,13 @@ NAVIGATION = (
     NavItem("Contactos", "crm:contact_list", "contact", "contacts.view"),
     NavItem("Leads", "crm:lead_list", "target", "leads.view"),
     NavItem("Tarefas", "crm:task_list", "list-todo", "tasks.view"),
+    NavItem(
+        "WhatsApp",
+        "whatsapp:index",
+        "message-circle",
+        "templates.view",
+        active_prefix="whatsapp:",
+    ),
     NavItem("Organização", "organizations:settings", "building-2", "tenant.view"),
     NavItem("Notificações", "notifications:list", "bell"),
 )
@@ -34,12 +42,15 @@ def visible_navigation(request) -> list[dict]:
             request.user, item.permission, request.membership
         ):
             continue
+        active = current == item.url_name or bool(
+            item.active_prefix and current.startswith(item.active_prefix)
+        )
         items.append(
             {
                 "label": item.label,
                 "url": reverse(item.url_name),
                 "icon": item.icon,
-                "active": current == item.url_name,
+                "active": active,
             }
         )
     return items

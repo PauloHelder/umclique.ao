@@ -1,0 +1,14 @@
+<div class="mb-5 flex flex-wrap items-center gap-2 border-b border-border" role="navigation" aria-label="Secções de WhatsApp">
+  {% if can_view_channels %}
+    <a href="{% url 'whatsapp:channel_list' %}" class="rounded-lg px-3 py-2 text-sm font-medium transition {% if active_tab == 'channels' %}bg-accent-light text-primary{% else %}text-muted hover:text-ink{% endif %}"{% if active_tab == 'channels' %} aria-current="page"{% endif %}>Canais</a>
+  {% endif %}
+  {% if can_view_templates %}
+    <a href="{% url 'whatsapp:template_list' %}" class="rounded-lg px-3 py-2 text-sm font-medium transition {% if active_tab == 'templates' %}bg-accent-light text-primary{% else %}text-muted hover:text-ink{% endif %}"{% if active_tab == 'templates' %} aria-current="page"{% endif %}>Templates</a>
+  {% endif %}
+  {% if can_view_channels %}
+    <a href="{% url 'whatsapp:event_list' %}" class="rounded-lg px-3 py-2 text-sm font-medium transition {% if active_tab == 'events' %}bg-accent-light text-primary{% else %}text-muted hover:text-ink{% endif %}"{% if active_tab == 'events' %} aria-current="page"{% endif %}>Registos</a>
+  {% endif %}
+  {% if can_view_costs %}
+    <a href="{% url 'whatsapp:costs' %}" class="rounded-lg px-3 py-2 text-sm font-medium transition {% if active_tab == 'costs' %}bg-accent-light text-primary{% else %}text-muted hover:text-ink{% endif %}"{% if active_tab == 'costs' %} aria-current="page"{% endif %}>Custos</a>
+  {% endif %}
+</div>

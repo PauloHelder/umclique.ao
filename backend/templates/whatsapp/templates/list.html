@@ -1,0 +1,81 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Templates WhatsApp — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Templates WhatsApp" lead="Templates oficiais da Meta, idiomas, variáveis e estado de aprovação." %}
+  {% include "whatsapp/_tabs.html" %}
+
+  {% if meta_channels %}
+    <section class="mb-5 rounded-xl border border-border bg-surface p-4 shadow-card" aria-labelledby="sincronizar-templates">
+      <h2 id="sincronizar-templates" class="text-sm font-semibold text-ink">Sincronizar templates</h2>
+      <p class="mt-1 text-xs text-muted">Templates são exclusivos de canais Meta WhatsApp Cloud API. A Evolution API não suporta o ciclo de templates da Meta.</p>
+      {% if can_manage_templates %}
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          {% for channel in meta_channels %}
+            <form method="post" action="{% url 'whatsapp:template_sync' channel.public_id %}">
+              {% csrf_token %}
+              {% include "components/buttons/button.html" with label=channel.name variant="secondary" %}
+            </form>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+  {% else %}
+    <div class="mb-5">{% include "components/feedback/alert.html" with variant="info" text="Ainda não existe um canal Meta WhatsApp Cloud API activo. Só esses canais suportam templates oficiais." %}</div>
+  {% endif %}
+
+  <form method="get" action="{% url 'whatsapp:template_list' %}" class="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface p-4 shadow-card">
+    <select name="status" aria-label="Filtrar por estado" class="max-w-48">
+      <option value="">Todos os estados</option>
+      {% for value, label in statuses %}
+        <option value="{{ value }}"{% if filters.status == value %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="account" aria-label="Filtrar por canal" class="max-w-48">
+      <option value="">Todos os canais</option>
+      {% for channel in meta_channels %}
+        <option value="{{ channel.whatsapp_account.pk }}"{% if filters.account == channel.whatsapp_account.pk|stringformat:"s" %} selected{% endif %}>{{ channel.name }}</option>
+      {% endfor %}
+    </select>
+    {% include "components/buttons/button.html" with label="Filtrar" variant="secondary" %}
+    <a href="{% url 'whatsapp:template_list' %}" class="text-sm font-medium text-muted hover:text-ink hover:underline">Limpar filtros</a>
+    <span class="ml-auto text-sm text-muted tabular-nums">{{ page_obj.paginator.count }} template(s)</span>
+  </form>
+
+  {% if templates %}
+    <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+      <table class="min-w-full divide-y divide-border text-sm">
+        <thead class="bg-background/60 text-left text-xs uppercase tracking-wide text-muted">
+          <tr>
+            <th scope="col" class="px-4 py-3 font-medium">Template</th>
+            <th scope="col" class="px-4 py-3 font-medium">Idioma</th>
+            <th scope="col" class="px-4 py-3 font-medium">Categoria</th>
+            <th scope="col" class="px-4 py-3 font-medium">Estado</th>
+            <th scope="col" class="px-4 py-3 font-medium">Variáveis</th>
+            <th scope="col" class="px-4 py-3 font-medium">Canal</th>
+            <th scope="col" class="px-4 py-3 font-medium">Sincronizado</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border">
+          {% for template in templates %}
+            <tr class="hover:bg-background/50">
+              <td class="px-4 py-3">
+                <p class="font-mono text-xs font-medium text-ink">{{ template.name }}</p>
+                {% if template.body %}<p class="mt-1 line-clamp-1 text-xs text-muted">{{ template.body }}</p>{% endif %}
+                {% if template.rejected_reason %}<p class="mt-1 text-xs text-danger">{{ template.rejected_reason }}</p>{% endif %}
+              </td>
+              <td class="whitespace-nowrap px-4 py-3 text-ink">{{ template.language }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-ink">{{ template.get_category_display }}</td>
+              <td class="whitespace-nowrap px-4 py-3">{% include "components/data_display/status_badge.html" with label=template.get_status_display variant=template.status_variant %}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-ink tabular-nums">{{ template.variables|length }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-ink">{{ template.whatsapp_account.channel.name }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-ink">{{ template.synced_at|date:"d/m/Y H:i"|default:"—" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "components/navigation/pagination.html" with page_obj=page_obj query_string=query_string %}
+  {% else %}
+    {% include "components/data_display/empty_state.html" with icon="message-circle" title="Sem templates" text="Sincroniza os templates aprovados a partir de um canal Meta WhatsApp Cloud API." %}
+  {% endif %}
+{% endblock %}

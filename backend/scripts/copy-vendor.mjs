@@ -30,6 +30,7 @@ const ICONS = [
   "log-out",
   "mail",
   "menu",
+  "message-circle",
   "pencil",
   "plus",
   "search",

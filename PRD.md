@@ -1603,7 +1603,7 @@ Objectivo: construir uma base SaaS funcional e o primeiro produto comercializáv
 - Tokens são protegidos.
 - Erros podem ser monitorizados.
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ### SPRINT 06 — Unified Inbox
 

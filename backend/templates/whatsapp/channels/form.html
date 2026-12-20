@@ -1,0 +1,33 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}{% if is_edit %}Editar canal WhatsApp{% else %}Novo canal WhatsApp{% endif %} — umclique{% endblock %}
+{% block content %}
+  {% if is_edit %}
+    {% include "components/layout/page_intro.html" with title="Editar canal WhatsApp" lead="Actualiza os identificadores ou credenciais do canal. Credenciais em branco mantêm as actuais." %}
+  {% else %}
+    {% include "components/layout/page_intro.html" with title="Novo canal WhatsApp" lead="Associa uma conta Meta WhatsApp Cloud API ou uma instância Evolution API." %}
+  {% endif %}
+  {% include "whatsapp/_tabs.html" %}
+
+  <form method="post" action="{% if is_edit %}{% url 'whatsapp:channel_update' channel.public_id %}{% else %}{% url 'whatsapp:channel_create' %}{% endif %}" class="max-w-3xl rounded-xl border border-border bg-surface p-6 shadow-card">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}
+      <div class="mb-5">{% include "components/feedback/alert.html" with variant="error" text=error %}</div>
+    {% endfor %}
+    <div class="mb-5">
+      {% include "components/feedback/alert.html" with variant="info" text="Os tokens e segredos são guardados cifrados na base de dados e nunca são reexibidos. Para canais Meta, o webhook público responde em /webhooks/meta/whatsapp/; para a Evolution API em /webhooks/evolution/." %}
+    </div>
+    <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+      {% for field in form %}
+        {% include "components/forms/field.html" with field=field %}
+      {% endfor %}
+    </div>
+    <div class="mt-6 flex items-center justify-between gap-3">
+      <a href="{% url 'whatsapp:channel_list' %}" class="text-sm font-medium text-muted hover:text-ink hover:underline">Cancelar</a>
+      {% if is_edit %}
+        {% include "components/buttons/button.html" with label="Guardar alterações" %}
+      {% else %}
+        {% include "components/buttons/button.html" with label="Criar canal" %}
+      {% endif %}
+    </div>
+  </form>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Custos WhatsApp — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Custos WhatsApp" lead="Volumes reais de mensagens enviadas nos últimos {{ window_days }} dias." %}
+  {% include "whatsapp/_tabs.html" %}
+
+  <div class="mb-5">{% include "components/feedback/alert.html" with variant="info" text="A tarifação por mensagem da Meta ainda não está configurada. São apresentados apenas os volumes registados; não são estimados valores." %}</div>
+
+  <div class="mb-6 grid gap-4 sm:grid-cols-2">
+    {% include "components/data_display/stat_card.html" with title="Mensagens enviadas" value=total_messages period="Últimos 30 dias" icon="inbox" %}
+  </div>
+
+  {% if usage_rows %}
+    <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+      <table class="min-w-full divide-y divide-border text-sm">
+        <thead class="bg-background/60 text-left text-xs uppercase tracking-wide text-muted">
+          <tr>
+            <th scope="col" class="px-4 py-3 font-medium">Canal</th>
+            <th scope="col" class="px-4 py-3 font-medium">Provedor</th>
+            <th scope="col" class="px-4 py-3 font-medium">Tipo de mensagem</th>
+            <th scope="col" class="px-4 py-3 font-medium">Mensagens enviadas</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border">
+          {% for row in usage_rows %}
+            <tr class="hover:bg-background/50">
+              <td class="px-4 py-3 text-ink">{{ row.channel }}</td>
+              <td class="px-4 py-3 text-ink">{{ row.provider }}</td>
+              <td class="px-4 py-3 text-ink">{{ row.message_type }}</td>
+              <td class="px-4 py-3 text-ink tabular-nums">{{ row.total }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {% include "components/data_display/empty_state.html" with icon="inbox" title="Sem envios registados" text="Não existem mensagens enviadas nos últimos 30 dias." %}
+  {% endif %}
+{% endblock %}

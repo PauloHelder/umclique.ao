@@ -1,5 +1,8 @@
 """Rotas do projecto umclique."""
+
 from django.urls import include, path
+
+from apps.whatsapp import webhook_views
 
 urlpatterns = [
     path("", include("apps.core.urls")),
@@ -7,6 +10,10 @@ urlpatterns = [
     path("organizations/", include("apps.organizations.urls")),
     path("notifications/", include("apps.notifications.urls")),
     path("crm/", include("apps.crm.urls")),
+    path("whatsapp/", include("apps.whatsapp.urls")),
+    path("webhooks/meta/whatsapp/", webhook_views.meta_webhook, name="webhook_meta_whatsapp"),
+    path("webhooks/evolution/", webhook_views.evolution_webhook, name="webhook_evolution"),
     path("api/v1/", include("apps.accounts.api_urls")),
     path("api/v1/", include("apps.organizations.api.urls")),
+    path("api/v1/", include("apps.whatsapp.api_urls")),
 ]
