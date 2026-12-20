@@ -58,6 +58,13 @@ NAVIGATION = [
         "knowledge.view",
         active_prefix="knowledge:",
     ),
+    NavItem(
+        "Analytics",
+        "analytics:dashboard",
+        "history",
+        "analytics.dashboard",
+        active_prefix="analytics:",
+    ),
 ]
 
 

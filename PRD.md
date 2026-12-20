@@ -1755,7 +1755,7 @@ Objectivo: tornar a plataforma capaz de gerir operações empresariais sem depen
 
 Objectivo: transformar o umclique num SaaS comercialmente gerível.
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ### SPRINT 12 — Subscriptions & Billing
 
