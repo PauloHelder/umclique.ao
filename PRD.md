@@ -1726,7 +1726,7 @@ Objectivo: tornar a plataforma capaz de gerir operações empresariais sem depen
 - Campanhas são registadas.
 - Resultados disponíveis para análise.
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ### SPRINT 11 — Analytics & Reporting
 
