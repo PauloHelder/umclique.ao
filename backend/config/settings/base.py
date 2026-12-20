@@ -43,6 +43,7 @@ LOCAL_APPS = [
     "apps.notifications",
     "apps.crm",
     "apps.whatsapp",
+    "apps.automation",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -146,6 +147,12 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = env.int("CELERY_TASK_TIME_LIMIT", default=300)
 CELERY_TASK_SOFT_TIME_LIMIT = env.int("CELERY_TASK_SOFT_TIME_LIMIT", default=280)
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_BEAT_SCHEDULE = {
+    "automation-scan-due-events": {
+        "task": "automation.scan_due_events",
+        "schedule": 300.0,
+    },
+}
 
 # WhatsApp — credenciais dos canais cifradas em BD (DATABASE_DESIGN.md §5).
 # Em produção definir WHATSAPP_ENCRYPTION_KEY (chave Fernet); sem ela é derivada de SECRET_KEY.

@@ -232,6 +232,9 @@ def create_contact(*, tenant, actor=None, tags=(), custom_fields=None, **fields)
             description="Contacto criado.",
             actor=actor,
         )
+        from apps.automation import hooks as automation_hooks
+
+        automation_hooks.contact_created(contact)
         return contact
 
 
@@ -244,6 +247,7 @@ def update_contact(
     with tenant_context(tenant):
         # O formulário pode já ter alterado a instância em memória: ler o estado guardado.
         contact = Contact.objects.get(pk=contact.pk)
+        old_status = contact.status
         changes: dict[str, dict[str, str]] = {}
         changed_fields: list[str] = []
 
@@ -315,6 +319,16 @@ def update_contact(
             )
         if changes or tag_names is not None:
             _touch_contact(contact)
+        if contact.status != old_status:
+            from apps.automation import hooks as automation_hooks
+
+            automation_hooks.entity_status_changed(
+                tenant=tenant,
+                entity_type="contact",
+                entity=contact,
+                from_status=old_status,
+                to_status=contact.status,
+            )
         return contact
 
 
@@ -587,6 +601,9 @@ def create_lead(*, tenant, actor=None, **fields) -> Lead:
                 description=f"Lead criado: {lead.title}.",
                 actor=actor,
             )
+        from apps.automation import hooks as automation_hooks
+
+        automation_hooks.lead_created(lead)
         return lead
 
 
@@ -652,6 +669,16 @@ def update_lead(*, tenant, lead: Lead, actor=None, **fields) -> Lead:
                 type=Activity.Type.EDIT,
                 description=f"Lead «{lead.title}» actualizado: {', '.join(changes)}.",
                 actor=actor,
+            )
+        if new_status != old_status:
+            from apps.automation import hooks as automation_hooks
+
+            automation_hooks.entity_status_changed(
+                tenant=tenant,
+                entity_type="lead",
+                entity=lead,
+                from_status=old_status,
+                to_status=new_status,
             )
         return lead
 
@@ -726,6 +753,16 @@ def update_task(*, tenant, task: Task, actor=None, **fields) -> Task:
 
         if task.assignee_id != (old_assignee.pk if old_assignee else None):
             _notify_assignee(tenant=tenant, task=task, actor=actor)
+        if task.status != old_status:
+            from apps.automation import hooks as automation_hooks
+
+            automation_hooks.entity_status_changed(
+                tenant=tenant,
+                entity_type="task",
+                entity=task,
+                from_status=old_status,
+                to_status=task.status,
+            )
         return task
 
 

@@ -1,0 +1,70 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Execuções — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Histórico de execuções" lead="Execuções dos workflows da organização, com estado, tentativas e registos." %}
+
+  <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <form method="get" action="{% url 'automation:execution_list' %}" class="flex flex-wrap items-end gap-2">
+      <div>
+        <label for="execution-workflow" class="mb-1 block text-xs font-medium text-muted">Workflow</label>
+        <select id="execution-workflow" name="workflow">
+          <option value="">Todos os workflows</option>
+          {% for workflow in workflows %}
+            <option value="{{ workflow.public_id }}"{% if filters.workflow == workflow.public_id|stringformat:'s' %} selected{% endif %}>{{ workflow.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="execution-status" class="mb-1 block text-xs font-medium text-muted">Estado</label>
+        <select id="execution-status" name="status">
+          <option value="">Todos os estados</option>
+          {% for value, label in statuses %}
+            <option value="{{ value }}"{% if filters.status == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% include "components/buttons/button.html" with label="Filtrar" variant="secondary" %}
+      <a href="{% url 'automation:execution_list' %}" class="text-sm font-medium text-muted hover:text-ink hover:underline">Limpar</a>
+    </form>
+    {% url 'automation:workflow_list' as workflows_url %}
+    {% include "components/buttons/button.html" with label="Workflows" href=workflows_url variant="secondary" %}
+  </div>
+
+  {% if executions %}
+    <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+      <table class="min-w-full divide-y divide-border text-sm">
+        <thead class="bg-background/60 text-left text-xs uppercase tracking-wide text-muted">
+          <tr>
+            <th scope="col" class="px-4 py-3 font-medium">Workflow</th>
+            <th scope="col" class="px-4 py-3 font-medium">Evento</th>
+            <th scope="col" class="px-4 py-3 font-medium">Estado</th>
+            <th scope="col" class="px-4 py-3 font-medium">Tentativas</th>
+            <th scope="col" class="px-4 py-3 font-medium">Início</th>
+            <th scope="col" class="px-4 py-3 font-medium">Duração</th>
+            <th scope="col" class="px-4 py-3 font-medium"><span class="sr-only">Acções</span></th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border">
+          {% for execution in executions %}
+            <tr class="hover:bg-background/50">
+              <td class="px-4 py-3">
+                <a href="{% url 'automation:execution_detail' execution.public_id %}" class="font-medium text-primary hover:underline">{{ execution.workflow.name }}</a>
+              </td>
+              <td class="whitespace-nowrap px-4 py-3 text-ink">{{ execution.trigger_event_type }}</td>
+              <td class="whitespace-nowrap px-4 py-3">{% include "components/data_display/status_badge.html" with label=execution.get_status_display variant=execution.status_variant %}</td>
+              <td class="whitespace-nowrap px-4 py-3 tabular-nums text-ink">{{ execution.attempt }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-muted">{{ execution.created_at|date:"d/m/Y H:i:s" }}</td>
+              <td class="whitespace-nowrap px-4 py-3 tabular-nums text-ink">{{ execution.duration_display }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-right">
+                <a href="{% url 'automation:execution_detail' execution.public_id %}" class="text-sm font-medium text-primary hover:underline">Detalhe</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "components/navigation/pagination.html" with page_obj=page_obj query_string=query_string %}
+  {% else %}
+    {% include "components/data_display/empty_state.html" with icon="history" title="Sem execuções" text="As execuções dos workflows activos aparecem aqui automaticamente." %}
+  {% endif %}
+{% endblock %}

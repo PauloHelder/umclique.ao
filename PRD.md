@@ -1658,7 +1658,7 @@ Objectivo: tornar a plataforma capaz de gerir operações empresariais sem depen
 - Consultar histórico.
 - Recuperar de falhas controladas.
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ### SPRINT 08 — Appointments & Scheduling
 

@@ -37,6 +37,13 @@ NAVIGATION = (
     ),
     NavItem("Organização", "organizations:settings", "building-2", "tenant.view"),
     NavItem("Notificações", "notifications:list", "bell"),
+    NavItem(
+        "Automações",
+        "automation:workflow_list",
+        "sliders-horizontal",
+        "automation.view",
+        active_prefix="automation:",
+    ),
 )
 
 

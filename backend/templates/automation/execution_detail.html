@@ -1,0 +1,78 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Execução {{ execution.public_id }} — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Execução de workflow" lead=execution.workflow.name %}
+
+  <div class="mb-5 flex flex-wrap items-center gap-2">
+    {% url 'automation:execution_list' as list_url %}
+    {% include "components/buttons/button.html" with label="Voltar ao histórico" href=list_url variant="ghost" %}
+    <span class="flex-1"></span>
+    {% if can_manage and execution.status != "running" %}
+      <form method="post" action="{% url 'automation:execution_reprocess' execution.public_id %}">
+        {% csrf_token %}
+        {% include "components/buttons/button.html" with label="Reprocessar execução" variant="secondary" %}
+      </form>
+    {% endif %}
+  </div>
+
+  <div class="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    {% include "components/data_display/stat_card.html" with title="Estado" value=execution.get_status_display icon="history" %}
+    {% include "components/data_display/stat_card.html" with title="Tentativa" value=execution.attempt icon="sliders-horizontal" %}
+    {% include "components/data_display/stat_card.html" with title="Evento" value=execution.trigger_event_type icon="target" %}
+    {% include "components/data_display/stat_card.html" with title="Duração" value=execution.duration_display icon="clock" %}
+  </div>
+
+  {% if execution.error_message %}
+    <div class="mb-5">{% include "components/feedback/alert.html" with variant="error" text=execution.error_message %}</div>
+  {% endif %}
+
+  <div class="grid gap-5 lg:grid-cols-2">
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="execution-details">
+      <h2 id="execution-details" class="text-card-title font-semibold text-ink">Detalhes</h2>
+      <dl class="mt-3 grid grid-cols-2 gap-y-2 text-sm">
+        <dt class="text-muted">Workflow</dt>
+        <dd class="text-ink"><a href="{% url 'automation:workflow_detail' execution.workflow.public_id %}" class="font-medium text-primary hover:underline">{{ execution.workflow.name }}</a></dd>
+        <dt class="text-muted">Estado</dt>
+        <dd>{% include "components/data_display/status_badge.html" with label=execution.get_status_display variant=execution.status_variant %}</dd>
+        <dt class="text-muted">Origem</dt>
+        <dd class="text-ink">{{ execution.source_entity_type|default:"—" }}{% if execution.source_entity_id %} #{{ execution.source_entity_id }}{% endif %}</dd>
+        <dt class="text-muted">Chave de idempotência</dt>
+        <dd class="break-words text-ink">{{ execution.idempotency_key }}</dd>
+        <dt class="text-muted">Criada em</dt>
+        <dd class="text-ink">{{ execution.created_at|date:"d/m/Y H:i:s" }}</dd>
+        <dt class="text-muted">Início</dt>
+        <dd class="text-ink">{{ execution.started_at|date:"d/m/Y H:i:s"|default:"—" }}</dd>
+        <dt class="text-muted">Conclusão</dt>
+        <dd class="text-ink">{{ execution.finished_at|date:"d/m/Y H:i:s"|default:"—" }}</dd>
+      </dl>
+    </section>
+
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="execution-result">
+      <h2 id="execution-result" class="text-card-title font-semibold text-ink">Resultado</h2>
+      <pre class="mt-3 max-h-[70vh] overflow-auto rounded-lg bg-background p-3 text-xs text-ink">{{ result_json }}</pre>
+    </section>
+  </div>
+
+  <section class="mt-5 rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="execution-logs">
+    <h2 id="execution-logs" class="text-card-title font-semibold text-ink">Registos (logs)</h2>
+    {% if logs %}
+      <ol class="mt-3 space-y-2">
+        {% for log in logs %}
+          <li class="rounded-lg border border-border p-3 text-sm">
+            <div class="flex flex-wrap items-center gap-2">
+              {% include "components/data_display/status_badge.html" with label=log.get_level_display variant=log.level_variant %}
+              {% if log.node %}<span class="text-xs text-muted">Nó: {{ log.node.name }}</span>{% endif %}
+              <span class="ml-auto text-xs text-muted">{{ log.created_at|date:"d/m/Y H:i:s" }}</span>
+            </div>
+            <p class="mt-1.5 text-ink">{{ log.message }}</p>
+            {% if log.data %}
+              <pre class="mt-2 overflow-x-auto rounded bg-background p-2 text-xs text-muted">{{ log.data }}</pre>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p class="mt-3 text-sm text-muted">Sem registos para esta execução.</p>
+    {% endif %}
+  </section>
+{% endblock %}

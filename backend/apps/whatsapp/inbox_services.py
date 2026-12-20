@@ -283,9 +283,11 @@ def add_internal_note(
     body: str,
     organization=None,
     membership=None,
+    enforce_permission: bool = True,
 ) -> InternalNote:
     _assert_tenant(tenant, conversation, "A conversa")
-    _require_permission(tenant, author, membership, "inbox.notes", organization)
+    if enforce_permission:
+        _require_permission(tenant, author, membership, "inbox.notes", organization)
     body = (body or "").strip()
     if not body:
         raise ValidationError("A nota interna não pode estar vazia.")
@@ -504,6 +506,7 @@ def transition_conversation(
     target_status: str,
     organization=None,
     membership=None,
+    enforce_permission: bool = True,
 ) -> Conversation:
     """Aplica uma transição de estado validada (PRD Módulo 05 — tabela de transições)."""
     _assert_tenant(tenant, conversation, "A conversa")
@@ -511,7 +514,8 @@ def transition_conversation(
         raise ValidationError("Estado de conversa inválido.")
     with tenant_context(tenant):
         organization = _resolve_organization(tenant, organization)
-        membership = _resolve_membership(tenant, actor, membership, organization)
+        if enforce_permission:
+            membership = _resolve_membership(tenant, actor, membership, organization)
         with transaction.atomic():
             current = (
                 Conversation.objects.select_for_update(of=("self",))
@@ -524,17 +528,22 @@ def transition_conversation(
                 and current.status != Conversation.Status.OPEN
                 else "inbox.close"
             )
-            if not has_permission(actor, permission_key, membership):
+            if enforce_permission and not has_permission(actor, permission_key, membership):
                 raise PermissionDenied("Não tens permissão para alterar o estado desta conversa.")
             if current.status == target_status:
                 return current
+            previous_status = current.status
             allowed = ALLOWED_TRANSITIONS.get(current.status, set())
             if target_status not in allowed:
                 raise ValidationError(
                     f"Transição inválida de «{STATUS_LABELS.get(current.status, current.status)}» "
                     f"para «{STATUS_LABELS.get(target_status, target_status)}»."
                 )
-            if _is_agent(actor, membership) and current.assigned_to_id != actor.pk:
+            if (
+                enforce_permission
+                and _is_agent(actor, membership)
+                and current.assigned_to_id != actor.pk
+            ):
                 raise PermissionDenied("Só podes fechar conversas que estão atribuídas a ti.")
             if target_status in ACTIVE_STATUSES:
                 conflict = (
@@ -580,5 +589,14 @@ def transition_conversation(
                     "conversation_id": str(current.public_id),
                     "status": target_status,
                 },
+            )
+            from apps.automation import hooks as automation_hooks
+
+            automation_hooks.entity_status_changed(
+                tenant=tenant,
+                entity_type="conversation",
+                entity=current,
+                from_status=previous_status,
+                to_status=target_status,
             )
             return current
