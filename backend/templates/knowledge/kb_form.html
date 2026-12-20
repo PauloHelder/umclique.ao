@@ -1,0 +1,14 @@
+﻿{% extends "base/dashboard_base.html" %}
+{% block title %}Nova base de conhecimento — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Nova base de conhecimento" lead="Cria uma base para indexar documentos autorizados." %}
+  <form method="post" class="max-w-2xl rounded-xl border border-border bg-surface p-6 shadow-card">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}<div class="mb-4">{% include "components/feedback/alert.html" with variant="error" text=error %}</div>{% endfor %}
+    <div class="space-y-4">{% for field in form %}{% include "components/forms/field.html" with field=field %}{% endfor %}</div>
+    <div class="mt-6 flex items-center justify-between gap-3">
+      <a href="{% url 'knowledge:home' %}" class="text-sm font-medium text-muted hover:underline">Cancelar</a>
+      {% include "components/buttons/button.html" with label="Guardar" %}
+    </div>
+  </form>
+{% endblock %}

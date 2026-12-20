@@ -1704,7 +1704,7 @@ Objectivo: tornar a plataforma capaz de gerir operações empresariais sem depen
 - Encaminha casos não resolvidos.
 - Permite desactivar IA.
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ### SPRINT 10 — Marketing & Campaigns
 

@@ -1,0 +1,57 @@
+﻿{% extends "base/dashboard_base.html" %}
+{% block title %}Conhecimento & IA — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Conhecimento & IA" lead="Bases de conhecimento, documentos e agentes de IA." %}
+
+  <div class="mb-5 flex flex-wrap gap-2">
+    {% if can_manage_knowledge %}
+      <a href="{% url 'knowledge:kb_create' %}" class="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-primary-hover">Nova base</a>
+    {% endif %}
+    {% if can_manage_agents %}
+      <a href="{% url 'knowledge:agent_create' %}" class="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-primary">Novo agente</a>
+    {% endif %}
+  </div>
+
+  <div class="grid gap-4 lg:grid-cols-2">
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card">
+      <h2 class="text-card-title font-semibold text-ink">Bases de conhecimento</h2>
+      {% if knowledge_bases %}
+        <ul class="mt-4 space-y-3">
+          {% for kb in knowledge_bases %}
+            <li class="rounded-lg border border-border p-3">
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <p class="font-medium text-ink">{{ kb.name }}</p>
+                  {% if kb.description %}<p class="text-sm text-muted">{{ kb.description }}</p>{% endif %}
+                </div>
+                <span class="text-xs text-muted">{% if kb.is_active %}Activa{% else %}Inactiva{% endif %}</span>
+              </div>
+              {% if can_manage_knowledge %}
+                <div class="mt-2"><a href="{% url 'knowledge:document_create' kb.pk %}" class="text-sm font-medium text-primary hover:underline">Adicionar documento</a></div>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="mt-4 text-sm text-muted">Ainda não existem bases de conhecimento.</p>
+      {% endif %}
+    </section>
+
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card">
+      <h2 class="text-card-title font-semibold text-ink">Agentes de IA</h2>
+      {% if agents %}
+        <ul class="mt-4 space-y-3">
+          {% for agent in agents %}
+            <li class="rounded-lg border border-border p-3">
+              <p class="font-medium text-ink">{{ agent.name }}</p>
+              <p class="text-sm text-muted">{% if agent.is_active %}Activo{% else %}Desactivado{% endif %} · {{ agent.knowledge_bases.count }} base(s)</p>
+              {% if agent.instructions %}<p class="mt-1 text-xs text-muted line-clamp-2">{{ agent.instructions }}</p>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="mt-4 text-sm text-muted">Ainda não existem agentes.</p>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

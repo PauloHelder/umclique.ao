@@ -16,7 +16,7 @@ class NavItem:
     active_prefix: str | None = None
 
 
-NAVIGATION = (
+NAVIGATION = [
     NavItem("Dashboard", "core:home", "layout-dashboard", "analytics.dashboard"),
     NavItem(
         "Inbox",
@@ -51,7 +51,14 @@ NAVIGATION = (
         "automation.view",
         active_prefix="automation:",
     ),
-)
+    NavItem(
+        "Conhecimento & IA",
+        "knowledge:home",
+        "book-open",
+        "knowledge.view",
+        active_prefix="knowledge:",
+    ),
+]
 
 
 def visible_navigation(request) -> list[dict]:

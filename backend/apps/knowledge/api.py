@@ -1,0 +1,181 @@
+﻿from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.shortcuts import get_object_or_404
+from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.core.api.pagination import StandardPagination
+from apps.organizations.api.permissions import ActiveOrganizationPermission, HasPermissionKey
+
+from . import services
+from .models import (
+    AIAgent,
+    AIAgentExecution,
+    KnowledgeBase,
+    KnowledgeDocument,
+)
+from .tasks import process_document as process_document_task
+
+
+def _err(exc: DjangoValidationError):
+    return Response({"error": {"code": "validation_error", "message": list(exc.messages), "details": {}}}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class KnowledgeBaseListAPIView(APIView):
+    permission_classes = [IsAuthenticated, ActiveOrganizationPermission, HasPermissionKey]
+
+    def get_permissions(self):
+        self.permission_key = "knowledge.manage" if self.request.method == "POST" else "knowledge.view"
+        return super().get_permissions()
+
+    def get(self, request):
+        qs = KnowledgeBase.objects.filter(tenant=request.tenant).order_by("name", "id")
+        paginator = StandardPagination()
+        page = paginator.paginate_queryset(qs, request, view=self)
+        return paginator.get_paginated_response([
+            {"id": kb.id, "name": kb.name, "description": kb.description, "is_active": kb.is_active}
+            for kb in page
+        ])
+
+    def post(self, request):
+        try:
+            kb = services.create_knowledge_base(tenant=request.tenant, actor=request.user, membership=request.membership, name=request.data.get("name"), description=request.data.get("description", ""), is_active=request.data.get("is_active", True))
+        except DjangoValidationError as exc:
+            return _err(exc)
+        except DjangoPermissionDenied as exc:
+            return Response({"error": {"code": "forbidden", "message": str(exc), "details": {}}}, status=403)
+        return Response({"id": kb.id, "name": kb.name, "description": kb.description, "is_active": kb.is_active}, status=201)
+
+
+class KnowledgeDocumentListAPIView(APIView):
+    permission_classes = [IsAuthenticated, ActiveOrganizationPermission, HasPermissionKey]
+
+    def get_permissions(self):
+        self.permission_key = "knowledge.manage" if self.request.method == "POST" else "knowledge.view"
+        return super().get_permissions()
+
+    def get(self, request, kb_id):
+        kb = get_object_or_404(KnowledgeBase.objects.filter(tenant=request.tenant), pk=kb_id)
+        qs = KnowledgeDocument.objects.filter(tenant=request.tenant, knowledge_base=kb).order_by("-created_at", "-id")
+        paginator = StandardPagination()
+        page = paginator.paginate_queryset(qs, request, view=self)
+        return paginator.get_paginated_response([
+            {"id": d.id, "title": d.title, "source_type": d.source_type, "processing_status": d.processing_status, "chunk_count": d.chunk_count, "error_message": d.error_message}
+            for d in page
+        ])
+
+    def post(self, request, kb_id):
+        kb = get_object_or_404(KnowledgeBase.objects.filter(tenant=request.tenant), pk=kb_id)
+        try:
+            doc = services.create_document(
+                tenant=request.tenant,
+                actor=request.user,
+                membership=request.membership,
+                knowledge_base=kb,
+                title=request.data.get("title"),
+                source_type=request.data.get("source_type", "text"),
+                content_text=request.data.get("content_text", ""),
+                source_url=request.data.get("source_url", ""),
+                file_url=request.data.get("file_url", ""),
+            )
+        except DjangoValidationError as exc:
+            return _err(exc)
+        except DjangoPermissionDenied as exc:
+            return Response({"error": {"code": "forbidden", "message": str(exc), "details": {}}}, status=403)
+        process_document_task.delay(tenant_id=request.tenant.pk, document_id=doc.pk)
+        return Response({"id": doc.id, "title": doc.title, "processing_status": doc.processing_status}, status=201)
+
+
+class KnowledgeDocumentProcessAPIView(APIView):
+    permission_classes = [IsAuthenticated, ActiveOrganizationPermission, HasPermissionKey]
+    permission_key = "knowledge.manage"
+
+    def post(self, request, doc_id):
+        doc = get_object_or_404(KnowledgeDocument.objects.filter(tenant=request.tenant), pk=doc_id)
+        process_document_task.delay(tenant_id=request.tenant.pk, document_id=doc.pk)
+        return Response({"status": "queued", "document_id": doc.pk})
+
+
+class AIAgentListAPIView(APIView):
+    permission_classes = [IsAuthenticated, ActiveOrganizationPermission, HasPermissionKey]
+
+    def get_permissions(self):
+        self.permission_key = "ai_agents.manage" if self.request.method == "POST" else "ai_agents.view"
+        return super().get_permissions()
+
+    def get(self, request):
+        qs = AIAgent.objects.filter(tenant=request.tenant).prefetch_related("knowledge_bases").order_by("name", "id")
+        paginator = StandardPagination()
+        page = paginator.paginate_queryset(qs, request, view=self)
+        return paginator.get_paginated_response([
+            {"id": a.id, "public_id": str(a.public_id), "name": a.name, "is_active": a.is_active, "knowledge_base_ids": list(a.knowledge_bases.values_list("id", flat=True))}
+            for a in page
+        ])
+
+    def post(self, request):
+        try:
+            agent = services.create_agent(
+                tenant=request.tenant,
+                actor=request.user,
+                membership=request.membership,
+                name=request.data.get("name"),
+                instructions=request.data.get("instructions", ""),
+                description=request.data.get("description", ""),
+                personality=request.data.get("personality", ""),
+                knowledge_base_ids=request.data.get("knowledge_base_ids") or [],
+                is_active=request.data.get("is_active", True),
+            )
+        except DjangoValidationError as exc:
+            return _err(exc)
+        except DjangoPermissionDenied as exc:
+            return Response({"error": {"code": "forbidden", "message": str(exc), "details": {}}}, status=403)
+        return Response({"id": agent.id, "public_id": str(agent.public_id), "name": agent.name, "is_active": agent.is_active}, status=201)
+
+
+class AIAgentRunAPIView(APIView):
+    permission_classes = [IsAuthenticated, ActiveOrganizationPermission, HasPermissionKey]
+    permission_key = "ai_agents.manage"
+
+    def post(self, request, public_id):
+        agent = get_object_or_404(AIAgent.objects.filter(tenant=request.tenant), public_id=public_id)
+        query = str(request.data.get("query") or "").strip()
+        if not query:
+            return Response({"error": {"code": "validation_error", "message": ["O campo query e obrigatorio."], "details": {}}}, status=400)
+        try:
+            execution = services.run_agent(tenant=request.tenant, agent=agent, actor=request.user, query=query, trigger=AIAgentExecution.Trigger.MANUAL)
+        except DjangoValidationError as exc:
+            return _err(exc)
+        return Response({
+            "execution_id": str(execution.public_id),
+            "status": execution.status,
+            "result_summary": execution.result_summary,
+            "prompt_tokens": execution.prompt_tokens,
+            "completion_tokens": execution.completion_tokens,
+            "cost": str(execution.cost),
+        })
+
+
+class AIAgentExecutionListAPIView(APIView):
+    permission_classes = [IsAuthenticated, ActiveOrganizationPermission, HasPermissionKey]
+    permission_key = "ai_costs.view"
+
+    def get(self, request):
+        qs = AIAgentExecution.objects.filter(tenant=request.tenant).select_related("ai_agent").order_by("-created_at")
+        paginator = StandardPagination()
+        page = paginator.paginate_queryset(qs, request, view=self)
+        return paginator.get_paginated_response([
+            {
+                "id": str(e.public_id),
+                "agent": e.ai_agent.name,
+                "status": e.status,
+                "trigger": e.trigger,
+                "prompt_tokens": e.prompt_tokens,
+                "completion_tokens": e.completion_tokens,
+                "cost": str(e.cost),
+                "created_at": e.created_at,
+                "result_summary": e.result_summary,
+            }
+            for e in page
+        ])

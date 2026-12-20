@@ -45,6 +45,7 @@ LOCAL_APPS = [
     "apps.whatsapp",
     "apps.appointments",
     "apps.automation",
+    "apps.knowledge",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
