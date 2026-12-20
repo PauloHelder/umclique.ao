@@ -65,6 +65,13 @@ NAVIGATION = [
         "analytics.dashboard",
         active_prefix="analytics:",
     ),
+    NavItem(
+        "Factura??o",
+        "billing:overview",
+        "credit-card",
+        "billing.view",
+        active_prefix="billing:",
+    ),
 ]
 
 

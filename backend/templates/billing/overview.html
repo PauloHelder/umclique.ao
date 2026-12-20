@@ -1,0 +1,22 @@
+﻿{% extends "base/dashboard_base.html" %}
+{% block title %}Facturação — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Facturação" lead="Plano, subscrição, pagamentos e facturas da organização." %}
+  <div class="rounded-xl border border-border bg-surface p-5 shadow-card">
+    <h2 class="font-semibold text-ink">Subscrição actual</h2>
+    {% if subscription.has_subscription %}
+      <p class="mt-2 text-sm text-muted">Plano: {{ subscription.plan.name }} · Estado: {{ subscription.status }} · Ciclo: {{ subscription.billing_cycle }}</p>
+      <p class="mt-1 text-sm text-muted">Período: {{ subscription.current_period_start }} — {{ subscription.current_period_end }}</p>
+    {% else %}
+      <p class="mt-2 text-sm text-muted">Sem subscrição actual.</p>
+    {% endif %}
+  </div>
+  <div class="mt-6 grid gap-4 lg:grid-cols-2">
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card"><h2 class="font-semibold text-ink">Facturas recentes</h2>
+      <ul class="mt-3 space-y-2 text-sm text-muted">{% for inv in invoices %}<li>{{ inv.number }} — {{ inv.amount }} {{ inv.currency }} — {{ inv.status }}</li>{% empty %}<li>Sem facturas.</li>{% endfor %}</ul>
+    </section>
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card"><h2 class="font-semibold text-ink">Pagamentos recentes</h2>
+      <ul class="mt-3 space-y-2 text-sm text-muted">{% for p in payments %}<li>{{ p.amount }} {{ p.currency }} — {{ p.status }} — {{ p.method }}</li>{% empty %}<li>Sem pagamentos.</li>{% endfor %}</ul>
+    </section>
+  </div>
+{% endblock %}

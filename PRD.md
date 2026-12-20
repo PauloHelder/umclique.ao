@@ -1782,7 +1782,7 @@ Objectivo: transformar o umclique num SaaS comercialmente gerível.
 - Controlar estado da subscrição.
 - Activar subscrição manualmente com período definido (sem gateway).
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ### SPRINT 13 — Superadmin & Platform Management
 
