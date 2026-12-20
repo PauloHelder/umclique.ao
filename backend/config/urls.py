@@ -17,6 +17,7 @@ urlpatterns = [
     path("knowledge/", include("apps.knowledge.urls")),
     path("analytics/", include("apps.analytics.urls")),
     path("billing/", include("apps.billing.urls")),
+    path("platform/", include("apps.platform_admin.urls")),
     path("webhooks/meta/whatsapp/", webhook_views.meta_webhook, name="webhook_meta_whatsapp"),
     path("webhooks/evolution/", webhook_views.evolution_webhook, name="webhook_evolution"),
     path("api/v1/", include("apps.accounts.api_urls")),
@@ -28,4 +29,5 @@ urlpatterns = [
     path("api/v1/", include("apps.marketing.api_urls")),
     path("api/v1/", include("apps.analytics.api_urls")),
     path("api/v1/", include("apps.billing.api_urls")),
+    path("api/v1/", include("apps.platform_admin.api_urls")),
 ]

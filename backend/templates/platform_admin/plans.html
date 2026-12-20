@@ -1,0 +1,12 @@
+﻿{% extends "base/dashboard_base.html" %}
+{% block title %}Planos — Plataforma{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Planos" lead="Gestão de planos e limites." %}
+  <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+    <table class="min-w-full text-sm"><thead class="bg-surface-alt text-left text-muted"><tr><th class="px-4 py-3">Nome</th><th class="px-4 py-3">Mensal</th><th class="px-4 py-3">Anual</th><th class="px-4 py-3">Activo</th><th class="px-4 py-3">Acção</th></tr></thead>
+    <tbody>{% for p in plans %}
+      <tr class="border-t border-border"><td class="px-4 py-3 text-ink">{{ p.name }}</td><td class="px-4 py-3 text-muted">{{ p.price_monthly }} {{ p.currency }}</td><td class="px-4 py-3 text-muted">{{ p.price_annual }} {{ p.currency }}</td><td class="px-4 py-3 text-muted">{{ p.is_active }}</td>
+      <td class="px-4 py-3"><form method="post" action="{% url 'platform_admin:plan_toggle' p.public_id %}">{% csrf_token %}<input type="hidden" name="is_active" value="{% if p.is_active %}0{% else %}1{% endif %}"/><button class="rounded border border-border px-3 py-1 text-sm" type="submit">{% if p.is_active %}Desactivar{% else %}Activar{% endif %}</button></form></td></tr>
+    {% empty %}<tr><td class="px-4 py-4 text-muted" colspan="5">Sem planos.</td></tr>{% endfor %}</tbody></table>
+  </div>
+{% endblock %}

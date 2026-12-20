@@ -1,0 +1,18 @@
+﻿from django.urls import path
+
+from . import views
+
+app_name = 'platform_admin'
+urlpatterns = [
+    path('', views.PlatformDashboardView.as_view(), name='dashboard'),
+    path('organizations/', views.PlatformOrganizationsView.as_view(), name='organizations'),
+    path('organizations/<uuid:public_id>/status/', views.PlatformOrganizationStatusView.as_view(), name='organization_status'),
+    path('users/', views.PlatformUsersView.as_view(), name='users'),
+    path('users/<uuid:public_id>/status/', views.PlatformUserStatusView.as_view(), name='user_status'),
+    path('plans/', views.PlatformPlansView.as_view(), name='plans'),
+    path('plans/<uuid:public_id>/toggle/', views.PlatformPlanToggleView.as_view(), name='plan_toggle'),
+    path('channels/', views.PlatformChannelsView.as_view(), name='channels'),
+    path('channels/<uuid:public_id>/status/', views.PlatformChannelStatusView.as_view(), name='channel_status'),
+    path('usage/', views.PlatformUsageView.as_view(), name='usage'),
+    path('audit-logs/', views.PlatformAuditLogsView.as_view(), name='audit_logs'),
+]

@@ -1,0 +1,19 @@
+﻿{% extends "base/dashboard_base.html" %}
+{% block title %}Plataforma — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Superadmin / Plataforma" lead="Métricas globais e gestão da plataforma." %}
+  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="rounded-xl border border-border bg-surface p-4 shadow-card"><p class="text-sm text-muted">Organizações</p><p class="mt-1 text-2xl font-semibold text-ink">{{ metrics.organizations_total }}</p></div>
+    <div class="rounded-xl border border-border bg-surface p-4 shadow-card"><p class="text-sm text-muted">Utilizadores</p><p class="mt-1 text-2xl font-semibold text-ink">{{ metrics.users_total }}</p></div>
+    <div class="rounded-xl border border-border bg-surface p-4 shadow-card"><p class="text-sm text-muted">Subscrições activas</p><p class="mt-1 text-2xl font-semibold text-ink">{{ metrics.subscriptions_active }}</p></div>
+    <div class="rounded-xl border border-border bg-surface p-4 shadow-card"><p class="text-sm text-muted">Canais WhatsApp</p><p class="mt-1 text-2xl font-semibold text-ink">{{ metrics.channels_total }}</p></div>
+  </div>
+  <div class="mt-6 flex flex-wrap gap-3 text-sm">
+    <a class="rounded-lg border border-border bg-surface px-3 py-2" href="{% url 'platform_admin:organizations' %}">Organizações</a>
+    <a class="rounded-lg border border-border bg-surface px-3 py-2" href="{% url 'platform_admin:users' %}">Utilizadores</a>
+    <a class="rounded-lg border border-border bg-surface px-3 py-2" href="{% url 'platform_admin:plans' %}">Planos</a>
+    <a class="rounded-lg border border-border bg-surface px-3 py-2" href="{% url 'platform_admin:channels' %}">Canais</a>
+    <a class="rounded-lg border border-border bg-surface px-3 py-2" href="{% url 'platform_admin:usage' %}">Utilização</a>
+    <a class="rounded-lg border border-border bg-surface px-3 py-2" href="{% url 'platform_admin:audit_logs' %}">Auditoria</a>
+  </div>
+{% endblock %}

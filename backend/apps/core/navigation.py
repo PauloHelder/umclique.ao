@@ -72,6 +72,13 @@ NAVIGATION = [
         "billing.view",
         active_prefix="billing:",
     ),
+    NavItem(
+        "Plataforma",
+        "platform_admin:dashboard",
+        "shield",
+        "platform.organizations.manage",
+        active_prefix="platform_admin:",
+    ),
 ]
 
 

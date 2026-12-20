@@ -1,0 +1,11 @@
+﻿{% extends "base/dashboard_base.html" %}
+{% block title %}Canais — Plataforma{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Canais / Integrações" lead="Gestão global de canais." %}
+  <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+    <table class="min-w-full text-sm"><thead class="bg-surface-alt text-left text-muted"><tr><th class="px-4 py-3">Nome</th><th class="px-4 py-3">Provider</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3">Tenant</th></tr></thead>
+    <tbody>{% for c in channels %}
+      <tr class="border-t border-border"><td class="px-4 py-3 text-ink">{{ c.name }}</td><td class="px-4 py-3 text-muted">{{ c.provider }}</td><td class="px-4 py-3 text-muted">{{ c.status }}</td><td class="px-4 py-3 text-muted">{{ c.tenant_id }}</td></tr>
+    {% empty %}<tr><td class="px-4 py-4 text-muted" colspan="4">Sem canais.</td></tr>{% endfor %}</tbody></table>
+  </div>
+{% endblock %}

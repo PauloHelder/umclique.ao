@@ -1,0 +1,13 @@
+﻿{% extends "base/dashboard_base.html" %}
+{% block title %}Utilizadores — Plataforma{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Utilizadores" lead="Gestão global de utilizadores." %}
+  <form method="get" class="mb-4"><input name="q" value="{{ q }}" placeholder="Pesquisar por email" class="rounded border border-border px-3 py-2 text-sm" /><button class="rounded bg-primary px-3 py-2 text-white text-sm ml-2" type="submit">Pesquisar</button></form>
+  <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+    <table class="min-w-full text-sm"><thead class="bg-surface-alt text-left text-muted"><tr><th class="px-4 py-3">Email</th><th class="px-4 py-3">Nome</th><th class="px-4 py-3">Activo</th><th class="px-4 py-3">Acção</th></tr></thead>
+    <tbody>{% for u in users %}
+      <tr class="border-t border-border"><td class="px-4 py-3 text-ink">{{ u.email }}</td><td class="px-4 py-3 text-muted">{{ u.full_name }}</td><td class="px-4 py-3 text-muted">{{ u.is_active }}</td>
+      <td class="px-4 py-3"><form method="post" action="{% url 'platform_admin:user_status' u.public_id %}">{% csrf_token %}<input type="hidden" name="is_active" value="{% if u.is_active %}0{% else %}1{% endif %}"/><button class="rounded border border-border px-3 py-1 text-sm" type="submit">{% if u.is_active %}Desactivar{% else %}Activar{% endif %}</button></form></td></tr>
+    {% empty %}<tr><td class="px-4 py-4 text-muted" colspan="4">Sem utilizadores.</td></tr>{% endfor %}</tbody></table>
+  </div>
+{% endblock %}

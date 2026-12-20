@@ -1,0 +1,12 @@
+﻿{% extends "base/dashboard_base.html" %}
+{% block title %}Auditoria — Plataforma{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Auditoria" lead="Ações administrativas auditadas." %}
+  <form method="get" class="mb-4"><input name="action" value="{{ action }}" placeholder="Filtrar por ação" class="rounded border border-border px-3 py-2 text-sm" /><button class="rounded bg-primary px-3 py-2 text-white text-sm ml-2" type="submit">Filtrar</button></form>
+  <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+    <table class="min-w-full text-sm"><thead class="bg-surface-alt text-left text-muted"><tr><th class="px-4 py-3">Quando</th><th class="px-4 py-3">Actor</th><th class="px-4 py-3">Acção</th><th class="px-4 py-3">Alvo</th></tr></thead>
+    <tbody>{% for log in logs %}
+      <tr class="border-t border-border"><td class="px-4 py-3 text-muted">{{ log.created_at }}</td><td class="px-4 py-3 text-muted">{{ log.actor }}</td><td class="px-4 py-3 text-ink">{{ log.action }}</td><td class="px-4 py-3 text-muted">{{ log.target_type }} {{ log.target_id }}</td></tr>
+    {% empty %}<tr><td class="px-4 py-4 text-muted" colspan="4">Sem registos.</td></tr>{% endfor %}</tbody></table>
+  </div>
+{% endblock %}

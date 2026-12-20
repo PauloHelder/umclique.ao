@@ -1,0 +1,14 @@
+﻿{% extends "base/dashboard_base.html" %}
+{% block title %}Organizações — Plataforma{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Organizações" lead="Gestão global de organizações." %}
+  <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+    <table class="min-w-full text-sm"><thead class="bg-surface-alt text-left text-muted"><tr><th class="px-4 py-3">Nome</th><th class="px-4 py-3">Email</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3">Acção</th></tr></thead>
+    <tbody>{% for org in organizations %}
+      <tr class="border-t border-border"><td class="px-4 py-3 text-ink">{{ org.trading_name|default:org.legal_name }}</td><td class="px-4 py-3 text-muted">{{ org.email }}</td><td class="px-4 py-3 text-muted">{{ org.status }}</td>
+      <td class="px-4 py-3"><form method="post" action="{% url 'platform_admin:organization_status' org.public_id %}" class="flex gap-2">{% csrf_token %}
+        <select name="status" class="rounded border border-border px-2 py-1 text-sm"><option value="active">Activa</option><option value="suspended">Suspensa</option><option value="cancelled">Cancelada</option></select>
+        <button class="rounded bg-primary px-3 py-1 text-white text-sm" type="submit">Actualizar</button></form></td></tr>
+    {% empty %}<tr><td class="px-4 py-4 text-muted" colspan="4">Sem organizações.</td></tr>{% endfor %}</tbody></table>
+  </div>
+{% endblock %}

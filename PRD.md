@@ -1802,7 +1802,7 @@ Objectivo: transformar o umclique num SaaS comercialmente gerível.
 - Acções administrativas auditadas.
 - Limites e estados actualizáveis.
 
-- [ ] Sprint concluída
+- [x] Sprint concluída
 
 ### SPRINT 14 — Customer Success & Service Management
 
