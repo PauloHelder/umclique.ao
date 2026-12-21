@@ -218,10 +218,24 @@ Um superadmin pode conceder acesso interno a um utilizador com
 `PATCH /api/v1/platform/users/{public_id}/status/` e corpo
 `{"is_customer_success_staff":true}`. O mesmo endpoint aceita `is_active`.
 
+Criar um utilizador (o registo público de contas é web, em `/auth/signup/`; os convites
+de membros são web, em `/organizations/team/`):
+
+```powershell
+$novo = Invoke-RestMethod -Method Post -Uri "$base/api/v1/platform/users/" `
+  -Headers $platformAuth -ContentType "application/json" `
+  -Body (@{ email = "novo@empresa.ao"; full_name = "Novo Utilizador"; password = "Senha-forte-123"; organization = "<organization_public_id>"; role = "agent" } | ConvertTo-Json)
+```
+
+`organization` e `role` (`owner|admin|supervisor|agent|marketing_manager|analyst`) são
+opcionais — sem organização só é criada a conta. Email duplicado devolve 400; sem
+superadmin devolve 403; com organização é criada a membership activa e o evento
+`user.created` aparece em `/api/v1/platform/audit-logs/`.
+
 - `GET /api/v1/platform/metrics/`
 - `GET/PATCH /api/v1/platform/organizations/` e `/organizations/{public_id}/status/`
 - `GET/POST /api/v1/platform/plans/`, `PATCH /api/v1/platform/plans/{public_id}/`
-- `GET /api/v1/platform/users/`, `/channels/`, `/usage/`, `/audit-logs/`
+- `GET/POST /api/v1/platform/users/`, `GET /channels/`, `/usage/`, `/audit-logs/`
 - `/api/v1/platform/cs/services/`, `/contracts/`, `/projects/`, `/tickets/`, `/tasks/`
 
 Toda resposta paginada usa `count`, `next`, `previous`, `results`. Erros usam o envelope

@@ -2,7 +2,11 @@
 {% block title %}Utilizadores — Plataforma{% endblock %}
 {% block content %}
   {% include "components/layout/page_intro.html" with title="Utilizadores" lead="Gestão global de utilizadores." %}
-  <form method="get" class="mb-4"><input name="q" value="{{ q }}" placeholder="Pesquisar por email" class="rounded border border-border px-3 py-2 text-sm" /><button class="rounded bg-primary px-3 py-2 text-white text-sm ml-2" type="submit">Pesquisar</button></form>
+  <div class="mb-4 flex flex-wrap items-center gap-3">
+    <form method="get" class="flex-1"><input name="q" value="{{ q }}" placeholder="Pesquisar por email" class="rounded border border-border px-3 py-2 text-sm" /><button class="rounded bg-primary px-3 py-2 text-white text-sm ml-2" type="submit">Pesquisar</button></form>
+    {% url 'platform_admin:user_create' as criar_url %}
+    {% include "components/buttons/button.html" with label="Novo utilizador" href=criar_url %}
+  </div>
   <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
     <table class="min-w-full text-sm"><thead class="bg-surface-alt text-left text-muted"><tr><th class="px-4 py-3">Email</th><th class="px-4 py-3">Nome</th><th class="px-4 py-3">Activo</th><th class="px-4 py-3">Acesso</th></tr></thead>
     <tbody>{% for u in users %}

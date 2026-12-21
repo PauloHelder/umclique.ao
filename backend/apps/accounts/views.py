@@ -1,7 +1,10 @@
-"""Autenticação — interface web (API_SPECIFICATION.md §3): login, logout, selecção de
-organização e recuperação de password."""
+"""Autenticação — interface web (API_SPECIFICATION.md §3): registo, login, logout,
+selecção de organização, verificação de email e recuperação de password."""
+from django.contrib import messages
+from django.contrib.auth import login as auth_login
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import ValidationError
 from django.http import HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.urls import reverse, reverse_lazy
@@ -13,8 +16,15 @@ from apps.organizations.services import (
     get_active_memberships,
 )
 
-from .forms import EmailAuthenticationForm
-from .throttling import is_login_blocked, record_login_failure, reset_login_failures
+from . import services as account_services
+from .forms import EmailAuthenticationForm, SignUpForm
+from .throttling import (
+    is_login_blocked,
+    is_signup_blocked,
+    record_login_failure,
+    record_signup,
+    reset_login_failures,
+)
 
 
 class LoginView(auth_views.LoginView):
@@ -41,6 +51,10 @@ class LoginView(auth_views.LoginView):
 
     def form_valid(self, form):
         reset_login_failures(self.request, form.cleaned_data["username"])
+        # Quem entra com uma membership pendente está a aceitar o convite (Módulo 02).
+        from apps.organizations.services import accept_invitations
+
+        accept_invitations(form.get_user())
         return super().form_valid(form)
 
     def get_success_url(self):
@@ -67,6 +81,85 @@ class LoginView(auth_views.LoginView):
 
 class LogoutView(auth_views.LogoutView):
     """Só por POST (com CSRF) — um GET não pode alterar estado da sessão."""
+
+
+class SignUpView(View):
+    """Registo público (PRD Módulo 02): cria a conta, envia o email de confirmação,
+    inicia sessão e encaminha para a criação da organização."""
+
+    template_name = "authentication/signup.html"
+    form_class = SignUpForm
+
+    def get(self, request, *args, **kwargs):
+        if request.user.is_authenticated:
+            return redirect(self._after_login_url(request))
+        return render(request, self.template_name, {"form": self.form_class()})
+
+    def post(self, request, *args, **kwargs):
+        if is_signup_blocked(request):
+            return render(
+                request,
+                self.template_name,
+                {
+                    "form": self.form_class(),
+                    "throttled": True,
+                },
+                status=429,
+            )
+        form = self.form_class(request.POST)
+        if not form.is_valid():
+            return render(request, self.template_name, {"form": form}, status=200)
+        try:
+            user = account_services.create_account(
+                email=form.cleaned_data["email"],
+                full_name=form.cleaned_data["full_name"],
+                password=form.cleaned_data["password2"],
+            )
+        except ValidationError as exc:
+            form.add_error(None, exc)
+            return render(request, self.template_name, {"form": form}, status=200)
+        record_signup(request)
+        auth_login(request, user)
+        # Depois do login: o `last_login` muda aqui e invalidaria um token gerado antes.
+        sent = account_services.send_verification_email(user=user, request=request)
+        if sent:
+            messages.success(
+                request,
+                "Conta criada! Enviámos um email de confirmação — abre o link para "
+                "verificares o endereço.",
+            )
+        else:
+            messages.warning(
+                request,
+                "Conta criada. Não foi possível enviar o email de confirmação agora "
+                "(tenta mais tarde na tua área).",
+            )
+        return redirect("organizations:create")
+
+    @staticmethod
+    def _after_login_url(request) -> str:
+        memberships = list(get_active_memberships(request.user))
+        if not memberships:
+            return reverse("organizations:create")
+        if len(memberships) == 1:
+            activate_organization(request, memberships[0].organization_id)
+            return reverse("core:home")
+        return reverse("accounts:select_organization")
+
+
+class EmailVerificationView(View):
+    """Confirmação de email pelo link enviado no registo (PRD Módulo 02)."""
+
+    def get(self, request, uidb64, token):
+        user = account_services.verify_email(uidb64=uidb64, token=token)
+        if user is None:
+            messages.error(request, "O link de confirmação é inválido ou expirou.")
+            target = "core:home" if request.user.is_authenticated else "accounts:login"
+            return redirect(target)
+        messages.success(request, "Email confirmado com sucesso.")
+        if request.user.is_authenticated:
+            return redirect("core:home")
+        return redirect("accounts:login")
 
 
 class SelectOrganizationView(LoginRequiredMixin, View):

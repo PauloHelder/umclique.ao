@@ -1,0 +1,87 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Equipa — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Equipa" lead="Membros, convites e papéis da organização." %}
+
+  <div class="grid gap-6 lg:grid-cols-3">
+    <div class="lg:col-span-2 overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+      <table class="min-w-full text-sm">
+        <thead class="bg-surface-alt text-left text-muted">
+          <tr>
+            <th class="px-4 py-3">Nome</th>
+            <th class="px-4 py-3">Email</th>
+            <th class="px-4 py-3">Papel</th>
+            <th class="px-4 py-3">Estado</th>
+            <th class="px-4 py-3">Acções</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for member in members %}
+            <tr class="border-t border-border">
+              <td class="px-4 py-3 text-ink">{{ member.user.full_name }}{% if member.user_id == request.user.id %} <span class="text-xs text-muted">(tu)</span>{% endif %}</td>
+              <td class="px-4 py-3 text-muted">{{ member.user.email }}</td>
+              <td class="px-4 py-3">
+                {% if can_update and member.user_id != request.user.id %}
+                  <form method="post" action="{% url 'organizations:member_role' member.public_id %}" class="flex items-center gap-2">
+                    {% csrf_token %}
+                    <select name="role" class="rounded border border-border px-2 py-1 text-sm">
+                      {% for key, name in role_choices %}
+                        <option value="{{ key }}" {% if member.role.key == key %}selected{% endif %}>{{ name }}</option>
+                      {% endfor %}
+                    </select>
+                    <button type="submit" class="rounded border border-border px-2 py-1 text-xs">Guardar</button>
+                  </form>
+                {% else %}
+                  {{ member.role.name }}
+                {% endif %}
+              </td>
+              <td class="px-4 py-3">
+                {% if member.status == "invited" %}
+                  {% include "components/data_display/status_badge.html" with label="Convite pendente" variant="warning" %}
+                {% else %}
+                  {% include "components/data_display/status_badge.html" with label="Activo" variant="success" %}
+                {% endif %}
+              </td>
+              <td class="px-4 py-3">
+                <div class="flex flex-wrap gap-2">
+                  {% if member.status == "invited" and can_invite %}
+                    <form method="post" action="{% url 'organizations:member_resend' member.public_id %}">{% csrf_token %}<button type="submit" class="rounded border border-border px-2 py-1 text-xs">Reenviar convite</button></form>
+                  {% endif %}
+                  {% if can_remove and member.user_id != request.user.id %}
+                    <form method="post" action="{% url 'organizations:member_remove' member.public_id %}" onsubmit="return confirm('Remover este membro da organização?');">{% csrf_token %}<button type="submit" class="rounded border border-danger px-2 py-1 text-xs text-danger">Remover</button></form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="px-4 py-4 text-muted">Sem membros.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div>
+      {% if can_invite %}
+        <div class="rounded-xl border border-border bg-surface p-6 shadow-card">
+          <h2 class="text-base font-semibold text-ink">Convidar membro</h2>
+          <p class="mt-1 text-xs text-muted">Se o email ainda não tiver conta, criamos uma e enviamos o convite.</p>
+          <form method="post" action="{% url 'organizations:member_invite' %}" class="mt-4 space-y-4">
+            {% csrf_token %}
+            {% for error in invite_form.non_field_errors %}
+              {% include "components/feedback/alert.html" with variant="error" text=error %}
+            {% endfor %}
+            {% for field in invite_form %}
+              {% include "components/forms/field.html" with field=field %}
+            {% endfor %}
+            {% include "components/buttons/button.html" with label="Enviar convite" full_width=True %}
+          </form>
+        </div>
+      {% else %}
+        <div class="rounded-xl border border-border bg-surface p-6 shadow-card">
+          <h2 class="text-base font-semibold text-ink">Convites</h2>
+          <p class="mt-2 text-sm text-muted">Apenas Owners e Administradores podem convidar membros.</p>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

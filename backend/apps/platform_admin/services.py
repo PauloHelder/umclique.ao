@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.billing.models import Plan, Subscription
-from apps.organizations.models import Organization
+from apps.organizations.models import Membership, Organization
 from apps.tenants.models import Tenant
 from apps.whatsapp.models import Channel
 
@@ -102,10 +102,77 @@ def update_organization_status(*, actor, organization: Organization, status, rea
 
 def list_users(*, actor, q=''):
     require_platform_admin(actor)
-    qs = User.objects.all().order_by('-date_joined')
+    qs = User.objects.all().order_by('-created_at')
     if q:
         qs = qs.filter(email__icontains=q)
     return qs
+
+
+@transaction.atomic
+def create_user(
+    *,
+    actor,
+    email: str,
+    full_name: str,
+    password: str,
+    organization=None,
+    role_key: str = "agent",
+    ip_address=None,
+) -> User:
+    """Cria um utilizador pela plataforma (PRD Módulo 02 — gestão de utilizadores).
+
+    Com `organization`, cria também a membership activa nessa organização com o papel
+    indicado (o limite de utilizadores do plano é aplicado por `add_member`).
+    """
+    from django.contrib.auth.password_validation import validate_password
+
+    from apps.organizations.models import Role
+    from apps.organizations.permissions import system_role
+    from apps.organizations.services import add_member
+    from apps.tenants.context import tenant_context
+
+    require_platform_admin(actor)
+    email = User.objects.normalize_email(str(email or "").strip().lower())
+    full_name = str(full_name or "").strip()
+    if not email:
+        raise ValidationError("O email e obrigatorio.")
+    if not full_name:
+        raise ValidationError("O nome completo e obrigatorio.")
+    if User.objects.filter(email__iexact=email).exists():
+        raise ValidationError("Ja existe uma conta com este email.")
+    validate_password(password, user=User(email=email, full_name=full_name))
+    if organization is not None:
+        if not isinstance(organization, Organization):
+            raise ValidationError("Organizacao invalida.")
+        try:
+            role = system_role(role_key)
+        except Role.DoesNotExist:
+            raise ValidationError("Papel invalido.") from None
+    user = User.objects.create_user(
+        email=email, full_name=full_name, password=password
+    )
+    if organization is not None:
+        with tenant_context(organization.tenant):
+            add_member(
+                organization=organization,
+                user=user,
+                role=role,
+                invited_by=actor,
+                status=Membership.Status.ACTIVE,
+            )
+    log_action(
+        actor=actor,
+        action="user.created",
+        target_type="user",
+        target_id=str(user.public_id),
+        metadata={
+            "email": user.email,
+            "organization": str(organization.public_id) if organization else "",
+            "role": role_key if organization else "",
+        },
+        ip_address=ip_address,
+    )
+    return user
 
 
 @transaction.atomic

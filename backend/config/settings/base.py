@@ -73,6 +73,10 @@ AUTH_PASSWORD_VALIDATORS = [
 LOGIN_THROTTLE_ATTEMPTS = env.int("LOGIN_THROTTLE_ATTEMPTS", default=10)
 LOGIN_THROTTLE_WINDOW_SECONDS = env.int("LOGIN_THROTTLE_WINDOW_SECONDS", default=900)
 
+# Limite de registos públicos por IP (evita abuso do registo aberto)
+SIGNUP_THROTTLE_ATTEMPTS = env.int("SIGNUP_THROTTLE_ATTEMPTS", default=10)
+SIGNUP_THROTTLE_WINDOW_SECONDS = env.int("SIGNUP_THROTTLE_WINDOW_SECONDS", default=3600)
+
 # Número de proxies em frente à aplicação (para identificar o IP real nos limites de pedidos).
 # Vazio = usa REMOTE_ADDR directamente.
 NUM_PROXIES = env.int("NUM_PROXIES", default=None)

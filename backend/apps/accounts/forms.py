@@ -1,6 +1,7 @@
-"""Formulários de autenticação."""
+"""Formulários de autenticação e registo (PRD Módulo 02)."""
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
 from .models import User
@@ -36,3 +37,54 @@ class EmailAuthenticationForm(AuthenticationForm):
                 self.user_cache = user
                 raise ValidationError(self.error_messages["inactive"], code="inactive") from error
             raise
+
+
+class SignUpForm(forms.Form):
+    """Registo público de conta (PRD Módulo 02 — «Registo»).
+
+    Só cria a conta global; a organização é criada (ou escolhida) no passo seguinte.
+    """
+
+    full_name = forms.CharField(
+        max_length=120,
+        label="Nome completo",
+        widget=forms.TextInput(attrs={"autofocus": True, "placeholder": "Ana Silva"}),
+    )
+    email = forms.EmailField(
+        label="Email",
+        max_length=254,
+        widget=forms.EmailInput(attrs={"placeholder": "ana@empresa.ao"}),
+    )
+    password1 = forms.CharField(
+        label="Palavra-passe",
+        strip=False,
+        widget=forms.PasswordInput(attrs={"placeholder": "Mínimo 10 caracteres"}),
+    )
+    password2 = forms.CharField(
+        label="Repetir palavra-passe",
+        strip=False,
+        widget=forms.PasswordInput(),
+    )
+
+    def clean_full_name(self):
+        value = (self.cleaned_data.get("full_name") or "").strip()
+        if not value:
+            raise ValidationError("Indica o teu nome completo.")
+        return value
+
+    def clean_email(self):
+        email = User.objects.normalize_email(
+            (self.cleaned_data.get("email") or "").strip().lower()
+        )
+        if User.objects.filter(email__iexact=email).exists():
+            raise ValidationError("Já existe uma conta com este email.")
+        return email
+
+    def clean_password2(self):
+        password1 = self.cleaned_data.get("password1")
+        password2 = self.cleaned_data.get("password2")
+        if password1 and password2 and password1 != password2:
+            raise ValidationError("As palavras-passe não coincidem.")
+        # Validadores do Django (tamanho, semelhança com o email, comuns).
+        validate_password(password2, user=User(email=self.cleaned_data.get("email", "")))
+        return password2

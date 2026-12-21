@@ -1,0 +1,22 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Novo utilizador — Plataforma{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Novo utilizador" lead="Cria uma conta e, opcionalmente, dá acesso imediato a uma organização." %}
+  <form method="post" action="{% url 'platform_admin:user_create' %}" class="max-w-3xl rounded-xl border border-border bg-surface p-6 shadow-card">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}
+      <div class="mb-5">{% include "components/feedback/alert.html" with variant="error" text=error %}</div>
+    {% endfor %}
+    <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+      {% for field in form %}
+        <div{% if field.name == "password" or field.name == "organization" %} class="sm:col-span-2"{% endif %}>
+          {% include "components/forms/field.html" with field=field %}
+        </div>
+      {% endfor %}
+    </div>
+    <div class="mt-6 flex justify-end gap-3">
+      <a href="{% url 'platform_admin:users' %}" class="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:text-ink">Cancelar</a>
+      {% include "components/buttons/button.html" with label="Criar utilizador" %}
+    </div>
+  </form>
+{% endblock %}

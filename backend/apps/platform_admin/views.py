@@ -14,7 +14,7 @@ from apps.organizations.models import Organization
 from apps.whatsapp.models import Channel
 
 from . import services
-from .forms import ManualSubscriptionActivationForm
+from .forms import ManualSubscriptionActivationForm, PlatformUserCreateForm
 
 
 class PlatformAdminRequiredMixin(LoginRequiredMixin):
@@ -121,6 +121,32 @@ class PlatformUsersView(PlatformAdminRequiredMixin, TemplateView):
         ctx['users'] = services.list_users(actor=self.request.user, q=self.request.GET.get('q',''))
         ctx['q'] = self.request.GET.get('q','')
         return ctx
+
+
+class PlatformUserCreateView(PlatformAdminRequiredMixin, FormView):
+    """Novo utilizador (PRD Módulo 02 — gestão de utilizadores)."""
+
+    page_label = "Novo utilizador"
+    form_class = PlatformUserCreateForm
+    template_name = "platform_admin/user_form.html"
+
+    def form_valid(self, form):
+        try:
+            services.create_user(
+                actor=self.request.user,
+                email=form.cleaned_data["email"],
+                full_name=form.cleaned_data["full_name"],
+                password=form.cleaned_data["password"],
+                organization=form.cleaned_data.get("organization"),
+                role_key=form.cleaned_data.get("role") or "agent",
+                ip_address=self.request.META.get("REMOTE_ADDR"),
+            )
+        except DjangoValidationError as exc:
+            for error in getattr(exc, "messages", [str(exc)]):
+                form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, "Utilizador criado.")
+        return redirect("platform_admin:users")
 
 
 class PlatformUserStatusView(PlatformAdminRequiredMixin, View):

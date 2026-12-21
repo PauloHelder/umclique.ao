@@ -1,0 +1,11 @@
+Ola {{ user.get_full_name }},
+
+{{ actor.get_short_name }} convidou-te para entrar em {{ organization }} no umclique.
+
+{% if must_set_password %}Define a tua palavra-passe para aceitar o convite:{% else %}Entra ja com o teu email e a tua palavra-passe atual:{% endif %}
+
+{{ link }}
+
+Depois de entrares, o teu acesso fica activo com o papel atribuido.
+
+— Equipa umclique

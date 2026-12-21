@@ -9,6 +9,7 @@ urlpatterns = [
     path('organizations/<uuid:public_id>/status/', views.PlatformOrganizationStatusView.as_view(), name='organization_status'),
     path('organizations/<uuid:public_id>/subscription/', views.PlatformSubscriptionActivateView.as_view(), name='subscription_activate'),
     path('users/', views.PlatformUsersView.as_view(), name='users'),
+    path('users/novo/', views.PlatformUserCreateView.as_view(), name='user_create'),
     path('users/<uuid:public_id>/status/', views.PlatformUserStatusView.as_view(), name='user_status'),
     path('users/<uuid:public_id>/customer-success/', views.PlatformUserCustomerSuccessView.as_view(), name='user_customer_success'),
     path('plans/', views.PlatformPlansView.as_view(), name='plans'),

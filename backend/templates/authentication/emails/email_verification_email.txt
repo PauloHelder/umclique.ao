@@ -1,0 +1,11 @@
+Olá {{ user.get_full_name }},
+
+Obrigado por te registares no umclique.
+
+Confirma o teu email clicando no link abaixo:
+
+{{ link }}
+
+Se não pediste este registo, podes ignorar este email.
+
+— Equipa umclique

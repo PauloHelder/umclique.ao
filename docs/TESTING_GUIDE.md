@@ -54,6 +54,8 @@ Validar no browser:
 
 - `http://127.0.0.1:8000/health/` — estado da base de dados, Redis e worker.
 - `http://127.0.0.1:8000/auth/login/` — login.
+- `http://127.0.0.1:8000/auth/signup/` — registo público de conta.
+- `http://127.0.0.1:8000/organizations/team/` — equipa e convites.
 - `http://127.0.0.1:8000/appointments/`
 - `http://127.0.0.1:8000/knowledge/`
 - `http://127.0.0.1:8000/marketing/`
@@ -63,19 +65,49 @@ Validar no browser:
 Os itens de Plataforma e Customer Success só aparecem/abrem para superadmins:
 `/platform/` e `/platform/cs/`.
 
-## 3. Criar utilizadores de teste
+## 3. Criar utilizadores
 
-Criar um utilizador Owner de teste através do fluxo de organização (`/organizations/new/`)
-ou por shell:
+A aplicação tem três formas de criar utilizadores (PRD Módulo 02):
 
-```powershell
-.\.venv\Scripts\python.exe manage.py shell -c "from apps.accounts.models import User; User.objects.create_user(email='owner@example.com', password='Senha-forte-123', full_name='Owner Teste')"
-```
+**a) Registo público (conta nova sem organização)**
 
-Depois de autenticar, criar a organização em `/organizations/new/`. Com os planos seedados,
-essa organização recebe trial Starter.
+1. Abrir `http://127.0.0.1:8000/auth/signup/` (ligação "Cria uma" na página de login).
+2. Preencher nome, email e palavra-passe (mínimo 10 caracteres) e submeter.
+3. A conta é criada, a sessão inicia e a aplicação encaminha para `/organizations/new/`
+   (criar a organização). Um email de confirmação é enviado para o endereço indicado —
+   em desenvolvimento o backend de email é SMTP local (Mailhog, porta 1025); sem Mailhog,
+   definir `EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend` no `.env` para
+   ver o link no terminal. Abrir o link confirma o email (`/auth/verify-email/...`).
+4. Repetir o registo com o mesmo email → erro "Já existe uma conta com este email."
+   (o registo tem limite por IP: `SIGNUP_THROTTLE_ATTEMPTS`, omissão 10/hora).
 
-Para testar a área de plataforma num ambiente **local de teste**, criar/promover um utilizador:
+**b) Convite pela página da Equipa (fluxo normal de uma organização)**
+
+1. Autenticar como Owner/Admin e abrir **Equipa** no menu (`/organizations/team/`).
+2. Preencher email, nome (só se o email ainda não tiver conta), escolher papel e
+   **Enviar convite**. O utilizador novo é criado sem palavra-passe e fica com a
+   membership **pendente** ("Convite pendente" na tabela); o email de convite traz o
+   link para definir a palavra-passe (contas novas) ou para entrar (contas existentes).
+3. Quem entra com uma sessão pendente tem o convite aceite automaticamente — confirmar
+   que o estado muda para "Activo" e que o utilizador passa a ver a organização.
+4. Botões disponíveis: **Reenviar convite** (membros pendentes), alterar **Papel**
+   (não no próprio utilizador; o último Owner não pode ser rebaixado) e **Remover**
+   (não a si próprio; o último Owner não pode ser removido). Um Agent não abre a página
+   (403) e um Supervisor vê mas não convida (403).
+5. O limite de utilizadores do plano é aplicado no convite (billing `users`).
+
+**c) Superadmin em `/platform/users/`**
+
+1. Autenticar como superadmin e abrir **Plataforma → Utilizadores**.
+2. Clicar em **Novo utilizador**, preencher email, nome, palavra-passe e (opcional)
+   organização + papel — com organização, o utilizador recebe membership activa de imediato.
+3. Confirmar o utilizador na listagem (com pesquisa por email) e o evento
+   `user.created` em **Plataforma → Auditoria**. Activar/Desactivar e acesso CS
+   continuam disponíveis na mesma linha. Não-superadmins recebem 403.
+4. O mesmo fluxo existe na API: `POST /api/v1/platform/users/` (ver
+   [`API_TESTING.md`](API_TESTING.md)).
+
+Para promover um utilizador existente a superadmin num ambiente **local de teste**:
 
 ```powershell
 .\.venv\Scripts\python.exe manage.py shell -c "from apps.accounts.models import User; u=User.objects.get(email='owner@example.com'); u.is_platform_admin=True; u.save(update_fields=['is_platform_admin'])"
@@ -87,8 +119,9 @@ proteger as credenciais.
 ## 4. Percurso manual recomendado
 
 1. **Organização e permissões:** autenticar o Owner, confirmar o nome da organização e
-   navegar como Owner. Adicionar um membro Agent e confirmar que o Agent só vê os registos
-   atribuídos/autorizados.
+   navegar como Owner. Abrir **Equipa** (`/organizations/team/`), convidar um membro
+   Agent pelo email, definir a password pelo link recebido, entrar como Agent e confirmar
+   que só vê os registos atribuídos/autorizados (e que não abre a Equipa — 403).
 2. **CRM:** criar contacto, editar, pesquisar, adicionar etiqueta, importar/exportar CSV,
    criar lead, converter lead e criar/concluir tarefa.
 3. **Inbox/WhatsApp:** criar um canal de teste/provider disponível, validar estados do canal,

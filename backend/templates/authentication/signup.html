@@ -1,0 +1,25 @@
+{% extends "base/auth.html" %}
+{% block title %}Criar conta — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Criar conta" lead="Regista-te gratuitamente e cria a tua organização no umclique." hide_back=True %}
+
+  {% if throttled %}
+    {% include "components/feedback/alert.html" with variant="error" text="Demasiados registos a partir deste IP. Aguarda antes de tentar novamente." %}
+  {% endif %}
+  {% for error in form.non_field_errors %}
+    {% include "components/feedback/alert.html" with variant="error" text=error %}
+  {% endfor %}
+
+  <form method="post" action="{% url 'accounts:signup' %}" class="space-y-5">
+    {% csrf_token %}
+    {% include "components/forms/field.html" with field=form.full_name %}
+    {% include "components/forms/field.html" with field=form.email %}
+    {% include "components/forms/field.html" with field=form.password1 %}
+    {% include "components/forms/field.html" with field=form.password2 %}
+    {% include "components/buttons/button.html" with label="Criar conta" full_width=True %}
+  </form>
+
+  <p class="mt-6 text-center text-sm">
+    <a href="{% url 'accounts:login' %}" class="font-medium text-primary hover:underline">Já tens conta? Entra</a>
+  </p>
+{% endblock %}

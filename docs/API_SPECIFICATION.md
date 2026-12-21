@@ -235,6 +235,7 @@ falha; o sucesso simulado está activo apenas nas settings de teste.
 | GET/POST | `/billing/payments/` | `billing.view` / registo pendente por `billing.manage` |
 | POST | `/platform/billing/payments/{public_id}/confirm/` | superadmin; valida factura/montante e audita |
 | GET | `/platform/metrics/`, `/platform/organizations/`, `/platform/users/`, `/platform/plans/`, `/platform/channels/`, `/platform/usage/`, `/platform/audit-logs/` | superadmin |
+| POST | `/platform/users/` | superadmin; cria utilizador (`email`, `full_name`, `password`, opcional `organization` + `role`) com auditoria `user.created` |
 | POST | `/platform/plans/` · PATCH `/platform/plans/{public_id}/` | superadmin |
 | PATCH | `/platform/organizations/{public_id}/status/`, `/platform/users/{public_id}/status/`, `/platform/channels/{public_id}/status/` | superadmin |
 | PATCH | `/platform/users/{public_id}/status/` with `is_customer_success_staff` | superadmin; grants/revokes internal CS access |

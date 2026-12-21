@@ -43,6 +43,7 @@ NAVIGATION = [
         active_prefix="whatsapp:",
     ),
     NavItem("Organização", "organizations:settings", "building-2", "tenant.view"),
+    NavItem("Equipa", "organizations:team", "user-round", "members.view"),
     NavItem("Notificações", "notifications:list", "bell"),
     NavItem(
         "Automações",

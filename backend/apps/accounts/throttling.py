@@ -57,3 +57,28 @@ def reset_login_failures(request, email: str) -> None:
         cache.delete(_cache_key(request, email))
     except Exception:
         logger.warning("Login throttle: não foi possível limpar o contador", exc_info=True)
+
+
+# --- Registo (rate limiting por IP — PRD 5.2) ---
+
+
+def _signup_key(request) -> str:
+    return f"signup-throttle:{get_client_ip(request)}"
+
+
+def is_signup_blocked(request) -> bool:
+    """Bloqueia o registo abusivo a partir do mesmo IP dentro da janela definida."""
+    try:
+        count = cache.get(_signup_key(request), 0) or 0
+    except Exception:
+        logger.warning("Signup throttle: cache indisponível", exc_info=True)
+        return False
+    return count >= settings.SIGNUP_THROTTLE_ATTEMPTS
+
+
+def record_signup(request) -> None:
+    try:
+        cache.add(_signup_key(request), 0, timeout=settings.SIGNUP_THROTTLE_WINDOW_SECONDS)
+        cache.incr(_signup_key(request))
+    except Exception:
+        logger.warning("Signup throttle: não foi possível registar o registo", exc_info=True)

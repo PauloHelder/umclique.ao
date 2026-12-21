@@ -60,6 +60,37 @@ class UsersAPIView(APIView):
         p = StandardPagination(); page = p.paginate_queryset(qs, request, view=self)
         return p.get_paginated_response([{'public_id': str(u.public_id), 'email': u.email, 'full_name': u.full_name, 'is_active': u.is_active, 'is_platform_admin': u.is_platform_admin, 'is_customer_success_staff': u.is_customer_success_staff} for u in page])
 
+    def post(self, request):
+        """Cria um utilizador (PRD Módulo 02 — gestão de utilizadores)."""
+        organization = None
+        raw_organization = request.data.get("organization") or request.data.get("organization_id")
+        if raw_organization:
+            organization = get_object_or_404(
+                Organization._base_manager, public_id=raw_organization
+            )
+        try:
+            user = services.create_user(
+                actor=request.user,
+                email=request.data.get("email", ""),
+                full_name=request.data.get("full_name", ""),
+                password=request.data.get("password", ""),
+                organization=organization,
+                role_key=request.data.get("role") or "agent",
+                ip_address=request.META.get("REMOTE_ADDR"),
+            )
+        except (DjangoValidationError, DjangoPermissionDenied) as exc:
+            return _err(exc)
+        return Response(
+            {
+                "public_id": str(user.public_id),
+                "email": user.email,
+                "full_name": user.full_name,
+                "is_active": user.is_active,
+                "organization": str(organization.public_id) if organization else None,
+            },
+            status=201,
+        )
+
 
 class UserStatusAPIView(APIView):
     permission_classes = [PlatformPermission]
