@@ -1,22 +1,62 @@
-﻿{% extends "base/dashboard_base.html" %}
+{% extends "base/dashboard_base.html" %}
 {% block title %}Facturação — umclique{% endblock %}
 {% block content %}
-  {% include "components/layout/page_intro.html" with title="Facturação" lead="Plano, subscrição, pagamentos e facturas da organização." %}
-  <div class="rounded-xl border border-border bg-surface p-5 shadow-card">
+  {% include "components/layout/page_intro.html" with title="Facturação" lead="Plano, subscrição, facturas e pagamentos manuais." breadcrumbs=breadcrumbs back_url=back_url back_label=back_label %}
+
+  <section class="rounded-xl border border-border bg-surface p-5 shadow-card">
     <h2 class="font-semibold text-ink">Subscrição actual</h2>
     {% if subscription.has_subscription %}
       <p class="mt-2 text-sm text-muted">Plano: {{ subscription.plan.name }} · Estado: {{ subscription.status }} · Ciclo: {{ subscription.billing_cycle }}</p>
       <p class="mt-1 text-sm text-muted">Período: {{ subscription.current_period_start }} — {{ subscription.current_period_end }}</p>
+      {% if subscription.cancel_at %}<p class="mt-1 text-sm text-warning">Cancelamento agendado para {{ subscription.cancel_at }}.</p>{% endif %}
+      {% if can_manage_billing %}
+        <div class="mt-4 flex flex-wrap gap-2">
+          <form method="post" action="{% url 'billing:invoice_create' %}">{% csrf_token %}<button class="rounded-lg border border-border px-3 py-2 text-sm hover:bg-surface-alt" type="submit">Criar factura</button></form>
+          {% if subscription.cancel_at %}
+            <form method="post" action="{% url 'billing:subscription_reactivate' subscription_object.public_id %}">{% csrf_token %}<button class="rounded-lg border border-border px-3 py-2 text-sm hover:bg-surface-alt" type="submit">Reactivar</button></form>
+          {% endif %}
+          {% if not subscription.cancel_at and subscription.status == "active" %}
+            <form method="post" action="{% url 'billing:subscription_cancel' subscription_object.public_id %}">{% csrf_token %}<button class="rounded-lg border border-danger px-3 py-2 text-sm text-danger hover:bg-surface-alt" type="submit">Cancelar no fim do período</button></form>
+          {% endif %}
+        </div>
+      {% endif %}
     {% else %}
       <p class="mt-2 text-sm text-muted">Sem subscrição actual.</p>
+      {% if can_manage_billing and plans %}
+        <form method="post" action="{% url 'billing:trial' %}" class="mt-4 flex flex-wrap items-end gap-3">
+          {% csrf_token %}
+          <div><label class="mb-1 block text-xs font-medium text-muted" for="trial-plan">Iniciar período de teste</label><select id="trial-plan" name="plan" class="rounded-lg border border-border bg-surface px-3 py-2 text-sm">{% for plan in plans %}<option value="{{ plan.pk }}">{{ plan.name }} — {{ plan.trial_days }} dias</option>{% endfor %}</select></div>
+          <button class="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white" type="submit">Iniciar teste</button>
+        </form>
+      {% endif %}
     {% endif %}
-  </div>
+  </section>
+
   <div class="mt-6 grid gap-4 lg:grid-cols-2">
-    <section class="rounded-xl border border-border bg-surface p-5 shadow-card"><h2 class="font-semibold text-ink">Facturas recentes</h2>
-      <ul class="mt-3 space-y-2 text-sm text-muted">{% for inv in invoices %}<li>{{ inv.number }} — {{ inv.amount }} {{ inv.currency }} — {{ inv.status }}</li>{% empty %}<li>Sem facturas.</li>{% endfor %}</ul>
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card">
+      <h2 class="font-semibold text-ink">Facturas recentes</h2>
+      <ul class="mt-3 divide-y divide-border">
+        {% for invoice in invoices %}
+          <li class="py-3">
+            <div class="flex flex-wrap justify-between gap-2 text-sm"><span class="font-medium text-ink">{{ invoice.number }}</span><span class="text-muted">{{ invoice.amount }} {{ invoice.currency }} · {{ invoice.get_status_display }}</span></div>
+            <p class="mt-1 text-xs text-muted">{{ invoice.period_start }} — {{ invoice.period_end }}</p>
+            {% if can_manage_billing and invoice.status == "issued" %}
+              <form method="post" action="{% url 'billing:payment_record' invoice.public_id %}" class="mt-3 flex flex-wrap gap-2">
+                {% csrf_token %}
+                <input name="reference" maxlength="120" placeholder="Referência/comprovativo" aria-label="Referência do pagamento" class="min-w-0 flex-1 rounded-lg border border-border px-3 py-2 text-xs">
+                <button class="rounded-lg border border-border px-3 py-2 text-xs font-medium text-ink hover:bg-surface-alt" type="submit">Registar pagamento</button>
+              </form>
+              <p class="mt-1 text-xs text-muted">O pagamento fica pendente até validação da equipa financeira.</p>
+            {% endif %}
+          </li>
+        {% empty %}<li class="py-3 text-sm text-muted">Sem facturas.</li>{% endfor %}
+      </ul>
     </section>
-    <section class="rounded-xl border border-border bg-surface p-5 shadow-card"><h2 class="font-semibold text-ink">Pagamentos recentes</h2>
-      <ul class="mt-3 space-y-2 text-sm text-muted">{% for p in payments %}<li>{{ p.amount }} {{ p.currency }} — {{ p.status }} — {{ p.method }}</li>{% empty %}<li>Sem pagamentos.</li>{% endfor %}</ul>
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card">
+      <h2 class="font-semibold text-ink">Pagamentos recentes</h2>
+      <ul class="mt-3 divide-y divide-border">{% for payment in payments %}
+        <li class="py-3 text-sm"><span class="font-medium text-ink">{{ payment.amount }} {{ payment.currency }}</span><span class="ml-2 text-muted">{{ payment.get_status_display }} · {{ payment.get_method_display }} · {{ payment.reference|default:"Sem referência" }}</span></li>
+      {% empty %}<li class="py-3 text-sm text-muted">Sem pagamentos.</li>{% endfor %}</ul>
     </section>
   </div>
 {% endblock %}

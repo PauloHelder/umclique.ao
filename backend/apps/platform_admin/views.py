@@ -1,24 +1,54 @@
-﻿from django.contrib.auth.mixins import LoginRequiredMixin
+﻿from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.shortcuts import get_object_or_404, redirect
-from django.views.generic import TemplateView, View
+from django.urls import reverse
+from django.utils import timezone
+from django.views.generic import FormView, TemplateView, View
 
 from apps.accounts.models import User
-from apps.billing.models import Plan
+from apps.billing import services as billing_services
+from apps.billing.models import Payment, Plan
 from apps.organizations.models import Organization
 from apps.whatsapp.models import Channel
 
 from . import services
+from .forms import ManualSubscriptionActivationForm
 
 
 class PlatformAdminRequiredMixin(LoginRequiredMixin):
+    page_label = "Plataforma"
+
     def dispatch(self, request, *args, **kwargs):
         if not request.user.is_authenticated or not request.user.is_platform_admin:
             raise PermissionDenied('Apenas superadministrador.')
         return super().dispatch(request, *args, **kwargs)
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.setdefault(
+            "back_url",
+            reverse("platform_admin:dashboard") if self.page_label != "Plataforma" else "/",
+        )
+        context.setdefault(
+            "back_label",
+            "Voltar à plataforma" if self.page_label != "Plataforma" else "Voltar à aplicação",
+        )
+        context.setdefault(
+            "breadcrumbs",
+            [
+                {"label": "Plataforma", "url": reverse("platform_admin:dashboard")},
+                {"label": self.page_label},
+            ]
+            if self.page_label != "Plataforma"
+            else [{"label": "Plataforma"}],
+        )
+        return context
+
 
 class PlatformDashboardView(PlatformAdminRequiredMixin, TemplateView):
+    page_label = "Plataforma"
     template_name = 'platform_admin/dashboard.html'
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -27,6 +57,7 @@ class PlatformDashboardView(PlatformAdminRequiredMixin, TemplateView):
 
 
 class PlatformOrganizationsView(PlatformAdminRequiredMixin, TemplateView):
+    page_label = "Organizações"
     template_name = 'platform_admin/organizations.html'
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -41,7 +72,49 @@ class PlatformOrganizationStatusView(PlatformAdminRequiredMixin, View):
         return redirect('platform_admin:organizations')
 
 
+class PlatformSubscriptionActivateView(PlatformAdminRequiredMixin, FormView):
+    page_label = "Activar subscrição"
+    form_class = ManualSubscriptionActivationForm
+    template_name = "platform_admin/subscription_form.html"
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["initial"] = {**kwargs.get("initial", {}), "start_at": timezone.localtime()}
+        return kwargs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["organization"] = get_object_or_404(
+            Organization._base_manager, public_id=self.kwargs["public_id"]
+        )
+        return context
+
+    def form_valid(self, form):
+        organization = get_object_or_404(
+            Organization._base_manager.select_related("tenant"),
+            public_id=self.kwargs["public_id"],
+        )
+        try:
+            billing_services.activate_subscription_manual(
+                tenant=organization.tenant,
+                actor=self.request.user,
+                plan=form.cleaned_data["plan"],
+                organization=organization,
+                billing_cycle=form.cleaned_data["billing_cycle"],
+                start_at=form.cleaned_data["start_at"],
+                end_at=form.cleaned_data["end_at"],
+                notes=form.cleaned_data["notes"],
+            )
+        except DjangoValidationError as exc:
+            for error in getattr(exc, "messages", [str(exc)]):
+                form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, "Subscrição manual activada e auditada.")
+        return redirect("platform_admin:organizations")
+
+
 class PlatformUsersView(PlatformAdminRequiredMixin, TemplateView):
+    page_label = "Utilizadores"
     template_name = 'platform_admin/users.html'
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -58,7 +131,21 @@ class PlatformUserStatusView(PlatformAdminRequiredMixin, View):
         return redirect('platform_admin:users')
 
 
+class PlatformUserCustomerSuccessView(PlatformAdminRequiredMixin, View):
+    def post(self, request, public_id):
+        user = get_object_or_404(User, public_id=public_id)
+        enabled = request.POST.get("is_customer_success_staff") == "1"
+        services.update_user_status(
+            actor=request.user,
+            user=user,
+            is_customer_success_staff=enabled,
+            ip_address=request.META.get("REMOTE_ADDR"),
+        )
+        return redirect("platform_admin:users")
+
+
 class PlatformPlansView(PlatformAdminRequiredMixin, TemplateView):
+    page_label = "Planos"
     template_name = 'platform_admin/plans.html'
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -74,6 +161,7 @@ class PlatformPlanToggleView(PlatformAdminRequiredMixin, View):
 
 
 class PlatformChannelsView(PlatformAdminRequiredMixin, TemplateView):
+    page_label = "Canais"
     template_name = 'platform_admin/channels.html'
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -89,6 +177,7 @@ class PlatformChannelStatusView(PlatformAdminRequiredMixin, View):
 
 
 class PlatformUsageView(PlatformAdminRequiredMixin, TemplateView):
+    page_label = "Utilização"
     template_name = 'platform_admin/usage.html'
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -97,9 +186,47 @@ class PlatformUsageView(PlatformAdminRequiredMixin, TemplateView):
 
 
 class PlatformAuditLogsView(PlatformAdminRequiredMixin, TemplateView):
+    page_label = "Auditoria"
     template_name = 'platform_admin/audit_logs.html'
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx['logs'] = services.list_audit_logs(actor=self.request.user, action=self.request.GET.get('action',''))[:200]
         ctx['action'] = self.request.GET.get('action','')
         return ctx
+
+
+class PlatformPaymentsView(PlatformAdminRequiredMixin, TemplateView):
+    page_label = "Pagamentos"
+    template_name = "platform_admin/payments.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["payments"] = (
+            Payment.objects.unscoped()
+            .filter(status=Payment.Status.PENDING)
+            .select_related("tenant", "invoice", "subscription__organization")
+            .order_by("created_at")[:100]
+        )
+        return context
+
+
+class PlatformPaymentConfirmView(PlatformAdminRequiredMixin, View):
+    http_method_names = ["post"]
+
+    def post(self, request, public_id):
+        payment = get_object_or_404(
+            Payment.objects.unscoped().select_related("tenant"),
+            public_id=public_id,
+        )
+        try:
+            billing_services.confirm_payment(
+                tenant=payment.tenant,
+                actor=request.user,
+                payment=payment,
+            )
+        except DjangoValidationError as exc:
+            for error in getattr(exc, "messages", [str(exc)]):
+                messages.error(request, error)
+        else:
+            messages.success(request, "Pagamento confirmado e factura actualizada.")
+        return redirect("platform_admin:payments")

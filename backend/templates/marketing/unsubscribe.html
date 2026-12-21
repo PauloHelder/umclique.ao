@@ -1,0 +1,16 @@
+{% extends "base/auth.html" %}
+{% block title %}Preferências de comunicação{% endblock %}
+{% block content %}
+  {% if done %}
+    <h1 class="text-xl font-semibold text-primary">Cancelamento registado</h1>
+    <p class="mt-3 text-sm text-muted">Não enviaremos mais comunicações de marketing por este canal.</p>
+  {% else %}
+    <h1 class="text-xl font-semibold text-primary">Cancelar comunicações</h1>
+    <p class="mt-3 text-sm text-muted">Confirma se pretendes deixar de receber comunicações de marketing.</p>
+    {% for error in errors %}<p class="mt-3 text-sm text-danger">{{ error }}</p>{% endfor %}
+    <form method="post" class="mt-5">
+      {% csrf_token %}
+      <button class="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white" type="submit">Cancelar comunicações</button>
+    </form>
+  {% endif %}
+{% endblock %}

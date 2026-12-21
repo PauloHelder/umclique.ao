@@ -1,7 +1,36 @@
 ﻿from uuid import uuid4
+
 from django.conf import settings
 from django.db import models
+
 from apps.tenants.models import TenantModel
+
+
+class Segment(TenantModel):
+    """Segmento dinamico, calculado a partir dos campos autorizados do CRM."""
+
+    name = models.CharField(max_length=120)
+    description = models.TextField(blank=True)
+    filters = models.JSONField(default=dict, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="marketing_segments_created",
+    )
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "name"], name="marketing_segment_tenant_name_uniq"
+            )
+        ]
+
+    def __str__(self):
+        return self.name
 
 
 class MarketingList(TenantModel):
@@ -33,7 +62,8 @@ class ContactConsent(TenantModel):
 
     contact = models.ForeignKey("crm.Contact", on_delete=models.CASCADE, related_name="consents")
     channel = models.CharField(max_length=30, default="whatsapp")
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPTED_IN)
+    # Opt-in nunca e presumido: ausencia de consentimento significa nao enviar.
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPTED_OUT)
     source = models.CharField(max_length=40, blank=True)
     notes = models.CharField(max_length=255, blank=True)
     changed_at = models.DateTimeField(auto_now_add=True)
@@ -49,6 +79,7 @@ class Campaign(TenantModel):
         SCHEDULED = "scheduled", "Agendada"
         SENDING = "sending", "A enviar"
         SENT = "sent", "Enviada"
+        FAILED = "failed", "Falhou"
         CANCELLED = "cancelled", "Cancelada"
 
     public_id = models.UUIDField(default=uuid4, unique=True, editable=False)
@@ -58,9 +89,25 @@ class Campaign(TenantModel):
     subject = models.CharField(max_length=200, blank=True)
     content = models.TextField(blank=True)
     template_name = models.CharField(max_length=120, blank=True)
+    template_language = models.CharField(max_length=10, blank=True)
+    template_variables = models.JSONField(default=dict, blank=True)
     scheduled_at = models.DateTimeField(blank=True, null=True)
     sent_at = models.DateTimeField(blank=True, null=True)
+    segment = models.ForeignKey(
+        Segment,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="campaigns",
+    )
     marketing_list = models.ForeignKey(MarketingList, on_delete=models.SET_NULL, blank=True, null=True, related_name="campaigns")
+    whatsapp_channel = models.ForeignKey(
+        "whatsapp.Channel",
+        on_delete=models.PROTECT,
+        blank=True,
+        null=True,
+        related_name="marketing_campaigns",
+    )
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True, related_name="campaigns_created")
 
     class Meta:
@@ -70,14 +117,24 @@ class Campaign(TenantModel):
 class CampaignRecipient(TenantModel):
     class Status(models.TextChoices):
         PENDING = "pending", "Pendente"
+        DISPATCHING = "dispatching", "A processar"
+        QUEUED = "queued", "Em fila"
         SENT = "sent", "Enviado"
         DELIVERED = "delivered", "Entregue"
         READ = "read", "Lido"
         FAILED = "failed", "Falhou"
         SKIPPED_OPTED_OUT = "skipped_opted_out", "Ignorado (opt-out)"
+        SKIPPED_NO_CONSENT = "skipped_no_consent", "Ignorado (sem consentimento)"
 
     campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="recipients")
     contact = models.ForeignKey("crm.Contact", on_delete=models.CASCADE, related_name="campaign_recipients")
+    message = models.ForeignKey(
+        "whatsapp.Message",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="campaign_recipients",
+    )
     status = models.CharField(max_length=30, choices=Status.choices, default=Status.PENDING)
     reason = models.CharField(max_length=255, blank=True)
     sent_at = models.DateTimeField(blank=True, null=True)

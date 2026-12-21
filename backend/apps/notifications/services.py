@@ -2,7 +2,7 @@
 
 from django.utils import timezone
 
-from apps.tenants.context import tenant_context
+from apps.tenants.context import get_current_tenant, tenant_context
 
 from .models import Notification
 
@@ -19,10 +19,14 @@ def notify(*, tenant, user, type: str, title: str, body: str = "", link: str = "
 
 
 def unread_count(user) -> int:
+    if get_current_tenant() is None:
+        return 0
     return Notification.objects.filter(user=user, read_at__isnull=True).count()
 
 
 def recent_notifications(user, limit: int = 5):
+    if get_current_tenant() is None:
+        return Notification.objects.unscoped().none()
     return Notification.objects.filter(user=user)[:limit]
 
 
@@ -34,6 +38,8 @@ def mark_as_read(notification: Notification) -> Notification:
 
 
 def mark_all_as_read(user) -> int:
+    if get_current_tenant() is None:
+        return 0
     return Notification.objects.filter(user=user, read_at__isnull=True).update(
         read_at=timezone.now()
     )

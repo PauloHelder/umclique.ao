@@ -18,9 +18,12 @@ from .models import (
 )
 
 
-class PlatformOnly(IsAuthenticated):
+class CustomerSuccessStaffOnly(IsAuthenticated):
     def has_permission(self, request, view):
-        return super().has_permission(request, view) and getattr(request.user, 'is_platform_admin', False)
+        return super().has_permission(request, view) and (
+            getattr(request.user, "is_platform_admin", False)
+            or getattr(request.user, "is_customer_success_staff", False)
+        )
 
 
 def _err(exc):
@@ -30,7 +33,7 @@ def _err(exc):
 
 
 class ServiceOfferingAPIView(APIView):
-    permission_classes = [PlatformOnly]
+    permission_classes = [CustomerSuccessStaffOnly]
     def get(self, request):
         qs = ServiceOffering.objects.all().order_by('name')
         p = StandardPagination(); page = p.paginate_queryset(qs, request, view=self)
@@ -44,7 +47,7 @@ class ServiceOfferingAPIView(APIView):
 
 
 class ContractAPIView(APIView):
-    permission_classes = [PlatformOnly]
+    permission_classes = [CustomerSuccessStaffOnly]
     def get(self, request):
         qs = ServiceContract.objects.select_related('client_organization','service_offering').order_by('-created_at')
         p = StandardPagination(); page = p.paginate_queryset(qs, request, view=self)
@@ -62,7 +65,7 @@ class ContractAPIView(APIView):
 
 
 class ProjectAPIView(APIView):
-    permission_classes = [PlatformOnly]
+    permission_classes = [CustomerSuccessStaffOnly]
     def get(self, request):
         qs = ImplementationProject.objects.select_related('contract').order_by('-created_at')
         p = StandardPagination(); page = p.paginate_queryset(qs, request, view=self)
@@ -77,7 +80,7 @@ class ProjectAPIView(APIView):
 
 
 class ProjectStatusAPIView(APIView):
-    permission_classes = [PlatformOnly]
+    permission_classes = [CustomerSuccessStaffOnly]
     def patch(self, request, public_id):
         project = get_object_or_404(ImplementationProject, public_id=public_id)
         try:
@@ -88,7 +91,7 @@ class ProjectStatusAPIView(APIView):
 
 
 class TicketAPIView(APIView):
-    permission_classes = [PlatformOnly]
+    permission_classes = [CustomerSuccessStaffOnly]
     def get(self, request):
         qs = SupportTicket.objects.select_related('client_organization','contract').order_by('-created_at')
         p = StandardPagination(); page = p.paginate_queryset(qs, request, view=self)
@@ -106,7 +109,7 @@ class TicketAPIView(APIView):
 
 
 class TicketStatusAPIView(APIView):
-    permission_classes = [PlatformOnly]
+    permission_classes = [CustomerSuccessStaffOnly]
     def patch(self, request, public_id):
         ticket = get_object_or_404(SupportTicket, public_id=public_id)
         try:
@@ -117,7 +120,24 @@ class TicketStatusAPIView(APIView):
 
 
 class TicketActivityAPIView(APIView):
-    permission_classes = [PlatformOnly]
+    permission_classes = [CustomerSuccessStaffOnly]
+
+    def get(self, request, public_id):
+        ticket = get_object_or_404(SupportTicket, public_id=public_id)
+        activities = ticket.activities.select_related("actor").all()
+        return Response(
+            [
+                {
+                    "id": activity.pk,
+                    "body": activity.body,
+                    "is_internal": activity.is_internal,
+                    "actor": getattr(activity.actor, "full_name", None),
+                    "created_at": activity.created_at,
+                }
+                for activity in activities
+            ]
+        )
+
     def post(self, request, public_id):
         ticket = get_object_or_404(SupportTicket, public_id=public_id)
         try:
@@ -128,7 +148,7 @@ class TicketActivityAPIView(APIView):
 
 
 class InternalTaskAPIView(APIView):
-    permission_classes = [PlatformOnly]
+    permission_classes = [CustomerSuccessStaffOnly]
     def get(self, request):
         qs = InternalTask.objects.order_by('-created_at')
         p = StandardPagination(); page = p.paginate_queryset(qs, request, view=self)

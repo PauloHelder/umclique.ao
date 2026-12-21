@@ -49,6 +49,46 @@ class KnowledgeBaseListAPIView(APIView):
         return Response({"id": kb.id, "name": kb.name, "description": kb.description, "is_active": kb.is_active}, status=201)
 
 
+class KnowledgeBaseDetailAPIView(APIView):
+    permission_classes = [IsAuthenticated, ActiveOrganizationPermission, HasPermissionKey]
+
+    def get_permissions(self):
+        self.permission_key = "knowledge.view" if self.request.method == "GET" else "knowledge.manage"
+        return super().get_permissions()
+
+    def get(self, request, kb_id):
+        kb = get_object_or_404(KnowledgeBase.objects.filter(tenant=request.tenant), pk=kb_id)
+        return Response({"id": kb.pk, "name": kb.name, "description": kb.description, "is_active": kb.is_active})
+
+    def patch(self, request, kb_id):
+        kb = get_object_or_404(KnowledgeBase.objects.filter(tenant=request.tenant), pk=kb_id)
+        try:
+            kb = services.update_knowledge_base(
+                tenant=request.tenant,
+                knowledge_base=kb,
+                actor=request.user,
+                membership=request.membership,
+                name=request.data.get("name", services._UNSET),
+                description=request.data.get("description", services._UNSET),
+                is_active=request.data.get("is_active", services._UNSET),
+            )
+        except DjangoValidationError as exc:
+            return _err(exc)
+        except DjangoPermissionDenied as exc:
+            return Response({"error": {"code": "forbidden", "message": str(exc), "details": {}}}, status=403)
+        return Response({"id": kb.pk, "name": kb.name, "description": kb.description, "is_active": kb.is_active})
+
+    def delete(self, request, kb_id):
+        kb = get_object_or_404(KnowledgeBase.objects.filter(tenant=request.tenant), pk=kb_id)
+        try:
+            services.delete_knowledge_base(tenant=request.tenant, knowledge_base=kb, actor=request.user, membership=request.membership)
+        except DjangoValidationError as exc:
+            return _err(exc)
+        except DjangoPermissionDenied as exc:
+            return Response({"error": {"code": "forbidden", "message": str(exc), "details": {}}}, status=403)
+        return Response(status=204)
+
+
 class KnowledgeDocumentListAPIView(APIView):
     permission_classes = [IsAuthenticated, ActiveOrganizationPermission, HasPermissionKey]
 
@@ -62,7 +102,7 @@ class KnowledgeDocumentListAPIView(APIView):
         paginator = StandardPagination()
         page = paginator.paginate_queryset(qs, request, view=self)
         return paginator.get_paginated_response([
-            {"id": d.id, "title": d.title, "source_type": d.source_type, "processing_status": d.processing_status, "chunk_count": d.chunk_count, "error_message": d.error_message}
+            {"id": d.id, "title": d.title, "source_type": d.source_type, "original_filename": d.original_filename, "size_bytes": d.size_bytes, "processing_status": d.processing_status, "chunk_count": d.chunk_count, "error_message": d.error_message}
             for d in page
         ])
 
@@ -79,6 +119,7 @@ class KnowledgeDocumentListAPIView(APIView):
                 content_text=request.data.get("content_text", ""),
                 source_url=request.data.get("source_url", ""),
                 file_url=request.data.get("file_url", ""),
+                uploaded_file=request.FILES.get("file"),
             )
         except DjangoValidationError as exc:
             return _err(exc)
@@ -86,6 +127,21 @@ class KnowledgeDocumentListAPIView(APIView):
             return Response({"error": {"code": "forbidden", "message": str(exc), "details": {}}}, status=403)
         process_document_task.delay(tenant_id=request.tenant.pk, document_id=doc.pk)
         return Response({"id": doc.id, "title": doc.title, "processing_status": doc.processing_status}, status=201)
+
+
+class KnowledgeDocumentDetailAPIView(APIView):
+    permission_classes = [IsAuthenticated, ActiveOrganizationPermission, HasPermissionKey]
+    permission_key = "knowledge.manage"
+
+    def delete(self, request, doc_id):
+        doc = get_object_or_404(KnowledgeDocument.objects.filter(tenant=request.tenant), pk=doc_id)
+        try:
+            services.delete_document(tenant=request.tenant, document=doc, actor=request.user, membership=request.membership)
+        except DjangoValidationError as exc:
+            return _err(exc)
+        except DjangoPermissionDenied as exc:
+            return Response({"error": {"code": "forbidden", "message": str(exc), "details": {}}}, status=403)
+        return Response(status=204)
 
 
 class KnowledgeDocumentProcessAPIView(APIView):
@@ -155,6 +211,48 @@ class AIAgentRunAPIView(APIView):
             "completion_tokens": execution.completion_tokens,
             "cost": str(execution.cost),
         })
+
+
+class AIAgentDetailAPIView(APIView):
+    permission_classes = [IsAuthenticated, ActiveOrganizationPermission, HasPermissionKey]
+    permission_key = "ai_agents.manage"
+
+    def patch(self, request, public_id):
+        agent = get_object_or_404(AIAgent.objects.filter(tenant=request.tenant), public_id=public_id)
+        fields = {}
+        for key in ("name", "instructions", "description", "personality", "is_active", "max_tokens_per_day", "temperature", "handoff_rules"):
+            if key in request.data:
+                fields[key] = request.data.get(key)
+        if "knowledge_base_ids" in request.data:
+            fields["knowledge_base_ids"] = request.data.get("knowledge_base_ids") or []
+        try:
+            agent = services.update_agent(
+                tenant=request.tenant,
+                agent=agent,
+                actor=request.user,
+                membership=request.membership,
+                **fields,
+            )
+        except DjangoValidationError as exc:
+            return _err(exc)
+        except DjangoPermissionDenied as exc:
+            return Response({"error": {"code": "forbidden", "message": str(exc), "details": {}}}, status=403)
+        return Response({
+            "public_id": str(agent.public_id),
+            "name": agent.name,
+            "is_active": agent.is_active,
+            "max_tokens_per_day": agent.max_tokens_per_day,
+            "temperature": str(agent.temperature),
+            "knowledge_base_ids": list(agent.knowledge_bases.values_list("id", flat=True)),
+        })
+
+    def delete(self, request, public_id):
+        agent = get_object_or_404(AIAgent.objects.filter(tenant=request.tenant), public_id=public_id)
+        try:
+            services.delete_agent(tenant=request.tenant, agent=agent, actor=request.user, membership=request.membership)
+        except DjangoPermissionDenied as exc:
+            return Response({"error": {"code": "forbidden", "message": str(exc), "details": {}}}, status=403)
+        return Response(status=204)
 
 
 class AIAgentExecutionListAPIView(APIView):

@@ -1,0 +1,19 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Pagamentos pendentes — Plataforma{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Pagamentos pendentes" lead="Valida os pagamentos manuais e confirma a factura associada." breadcrumbs=breadcrumbs back_url=back_url back_label=back_label %}
+  <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
+    <table class="min-w-full text-sm">
+      <thead class="bg-surface-alt text-left text-muted"><tr><th class="px-4 py-3">Organização</th><th class="px-4 py-3">Factura</th><th class="px-4 py-3">Valor</th><th class="px-4 py-3">Referência</th><th class="px-4 py-3">Acção</th></tr></thead>
+      <tbody>{% for payment in payments %}
+        <tr class="border-t border-border">
+          <td class="px-4 py-3 text-ink">{{ payment.subscription.organization.trading_name|default:payment.subscription.organization.legal_name }}</td>
+          <td class="px-4 py-3 text-muted">{{ payment.invoice.number|default:"Sem factura" }}</td>
+          <td class="px-4 py-3 text-muted">{{ payment.amount }} {{ payment.currency }}</td>
+          <td class="px-4 py-3 text-muted">{{ payment.reference|default:"—" }}</td>
+          <td class="px-4 py-3">{% if payment.invoice %}<form method="post" action="{% url 'platform_admin:payment_confirm' payment.public_id %}">{% csrf_token %}<button class="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white" type="submit">Confirmar</button></form>{% else %}<span class="text-xs text-danger">Factura obrigatória</span>{% endif %}</td>
+        </tr>
+      {% empty %}<tr><td class="px-4 py-4 text-muted" colspan="5">Não há pagamentos pendentes.</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+{% endblock %}

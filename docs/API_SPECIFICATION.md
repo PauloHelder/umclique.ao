@@ -144,11 +144,10 @@ Convenção: rotas por módulo em `/modulo/…`; devolvem HTML parcial; cabeçal
 | GET/POST | `/settings/billing/…` | Subscrição/facturas | `billing.view` |
 | GET | `/notifications/` · POST `/notifications/<id>/read/` | Notificações | próprio utilizador |
 
-**Tempo real (Django Channels):**
-
-- `wss://<dominio>/ws/inbox/?conversation=<id>` — mensagens novas e mudanças de estado.
-- `wss://<dominio>/ws/notifications/` — notificações in-app.
-- Todos os frames de WS autenticados por sessão e **filtrados por tenant no handler** — nunca enviar dados de outro tenant (testes obrigatórios).
+**Actualização da Inbox:** no MVP actual a interface usa polling HTMX a cada 3 segundos,
+com filtro de tenant e permissões no servidor. Os endpoints WebSocket descritos em versões
+anteriores ainda não estão activos; não configurar clientes para `wss://...` até existir
+uma implementação e testes de Channels.
 
 ---
 
@@ -168,13 +167,18 @@ Convenção: rotas por módulo em `/modulo/…`; devolvem HTML parcial; cabeçal
 
 | Método | Rota |
 |---|---|
-| GET/POST | `/contacts/` |
+| GET/POST | `/contacts/` (`q`, `status`, `tag`; POST aceita campos de contacto, `tags`, `custom_fields`) |
 | GET/PATCH/DELETE | `/contacts/{public_id}/` |
-| POST | `/contacts/{public_id}/tags/` |
-| GET/POST | `/leads/` · PATCH `/leads/{id}/` |
-| GET/POST | `/pipelines/{id}/opportunities/` · PATCH `/opportunities/{id}/` |
-| GET/POST | `/tasks/` · PATCH `/tasks/{id}/` |
-| GET | `/contacts/{id}/timeline/` (actividade) |
+| POST | `/contacts/{public_id}/tags/` (`{"tags":[1,2]}`) |
+| GET | `/contacts/{public_id}/timeline/` |
+| GET/POST | `/leads/` |
+| GET/PATCH | `/leads/{public_id}/` |
+| GET/POST | `/tasks/` (`?status=&mine=true`) |
+| GET/PATCH | `/tasks/{public_id}/` |
+
+O âmbito dos agentes é filtrado no servidor para contactos, leads e tarefas autorizados.
+Os endpoints de pipelines/oportunidades permanecem apenas na interface web; não há rotas
+REST para esses recursos nesta versão.
 
 ### 4.3 WhatsApp & inbox
 
@@ -191,28 +195,66 @@ Convenção: rotas por módulo em `/modulo/…`; devolvem HTML parcial; cabeçal
 | Método | Rota |
 |---|---|
 | GET/POST | `/appointments/?from=&to=&professional=` |
-| PATCH | `/appointments/{id}/` (status) |
+| GET/PATCH | `/appointments/{public_id}/` (estado/remarcação) |
+| POST | `/appointments/{public_id}/remind/` |
+| GET/POST/PATCH/DELETE | `/services/`, `/professionals/`, `/availabilities/` e respectivos `/{id}/` |
 | GET/POST | `/workflows/` · PATCH `/workflows/{id}/` · POST `/workflows/{id}/toggle/` |
 | GET | `/workflows/{id}/executions/` · `/executions/{id}/logs/` |
-| GET/POST | `/knowledge-bases/` · POST `/knowledge-bases/{id}/documents/` (upload) |
-| GET/POST | `/ai-agents/` · PATCH `/ai-agents/{id}/` |
-| GET/POST | `/campaigns/` · POST `/campaigns/{id}/schedule/` · `/cancel/` |
-| GET | `/campaigns/{id}/report/` |
+| GET/POST | `/knowledge-bases/` · GET/PATCH/DELETE `/knowledge-bases/{id}/` |
+| GET/POST | `/knowledge-bases/{id}/documents/` (JSON ou multipart com `file`) |
+| DELETE/POST | `/knowledge-documents/{id}/` · `/knowledge-documents/{id}/process/` |
+| GET/POST | `/ai-agents/` · PATCH/DELETE `/ai-agents/{public_id}/` · POST `/ai-agents/{public_id}/run/` |
+| GET | `/ai-executions/` |
+| GET/POST | `/marketing/lists/` · POST `/marketing/lists/{id}/members/` |
+| GET/POST | `/segments/` · GET `/segments/{id}/contacts/` |
+| GET/POST | `/campaigns/` · POST `/campaigns/{public_id}/send/`, `/schedule/`, `/cancel/` |
+| GET | `/campaigns/{public_id}/metrics/` · `/campaigns/{public_id}/report/` |
+| GET/POST | `/marketing/consents/` · GET `/marketing/templates/` |
+| GET/POST | `/marketing/content/` · PATCH `/marketing/content/{id}/` |
+| GET | `/analytics/overview/`, `/analytics/attendance/`, `/analytics/commercial/`, `/analytics/marketing/` (`from`, `to`) |
+| GET | `/analytics/export/?report=overview|attendance|commercial|marketing&from=&to=` (CSV) |
+
+Ficheiros de conhecimento aceites: PDF, DOCX e TXT, até `KNOWLEDGE_MAX_UPLOAD_BYTES`
+(10 MiB por omissão). A leitura de URL externa é deliberadamente desactivada para evitar
+SSRF; para `source_type=url`, fornecer `source_url` e texto extraído. Em testes, o LLM é
+simulado; em produção é usado o provider configurado (OpenAI, OpenAI-compatible ou Ollama).
+Campanhas exigem consentimento explícito por canal. Sem provider/canal configurado, o envio
+falha; o sucesso simulado está activo apenas nas settings de teste.
 
 ### 4.5 Billing & plataforma
 
 | Método | Rota | Permissão |
 |---|---|---|
-| GET | `/plans/` | pública |
+| GET | `/billing/plans/` | pública (planos activos e públicos) |
+| POST | `/billing/plans/` | superadmin |
 | GET | `/billing/subscription/` | `billing.view` |
-| POST | `/billing/checkout/` | `billing.manage` (Owner) |
-| POST | `/billing/invoices/{id}/` (download PDF) | `billing.view` |
-| GET/POST | `/platform/organizations/` | superadmin |
-| GET/POST | `/platform/plans/` | superadmin |
-| GET | `/platform/audit-logs/?tenant=&actor=&date=` | superadmin |
-| POST | `/platform/entitlements/{org}/override/` | superadmin (auditado) |
+| POST | `/billing/subscription/trial/` | Owner (`billing.manage`) |
+| POST | `/billing/subscription/activate-manual/` | superadmin |
+| POST | `/billing/subscriptions/{public_id}/cancel/` | Owner; cancelamento efectivo no fim do período |
+| GET/POST | `/billing/invoices/` | `billing.view` / `billing.manage` |
+| GET/POST | `/billing/payments/` | `billing.view` / registo pendente por `billing.manage` |
+| POST | `/platform/billing/payments/{public_id}/confirm/` | superadmin; valida factura/montante e audita |
+| GET | `/platform/metrics/`, `/platform/organizations/`, `/platform/users/`, `/platform/plans/`, `/platform/channels/`, `/platform/usage/`, `/platform/audit-logs/` | superadmin |
+| POST | `/platform/plans/` · PATCH `/platform/plans/{public_id}/` | superadmin |
+| PATCH | `/platform/organizations/{public_id}/status/`, `/platform/users/{public_id}/status/`, `/platform/channels/{public_id}/status/` | superadmin |
+| PATCH | `/platform/users/{public_id}/status/` with `is_customer_success_staff` | superadmin; grants/revokes internal CS access |
 
-### 4.6 Integrações externas (futuras, API pública)
+Os endpoints de plataforma usam `is_platform_admin` e não precisam de `X-Organization-ID`.
+O Owner pode registar comprovativo como pagamento pendente, mas não pode confirmar o próprio
+pagamento. A confirmação manual é feita pelo superadmin.
+
+### 4.6 Customer Success interno
+
+Rotas exclusivas de superadmin ou membros da equipa interna marcados com
+`user.is_customer_success_staff=true` em `/platform/cs/`:
+
+| Método | Rota |
+|---|---|
+| GET/POST | `/platform/cs/services/`, `/contracts/`, `/projects/`, `/tickets/`, `/tasks/` |
+| PATCH | `/platform/cs/projects/{public_id}/status/`, `/tickets/{public_id}/status/` |
+| GET/POST | `/platform/cs/tickets/{public_id}/activities/` |
+
+### 4.7 Integrações externas (futuras, API pública)
 
 Prefixo `/api/v1/partner/`, token dedicado por parceiro, escopo mínimo, documentado em `API_SPECIFICATION.md` fase 2 — **não implementar no MVP**.
 
@@ -228,9 +270,9 @@ Task names estáveis (payloads com `tenant_id` obrigatório):
 | `conversations.send_message` | `conversation_id`, `message_id`, `tenant_id` |
 | `automation.run_workflow` | `workflow_id`, `execution_id`, `tenant_id`, `idempotency_key` |
 | `appointments.send_reminder` | `appointment_id`, `tenant_id` |
-| `campaigns.dispatch_recipient` | `campaign_recipient_id`, `tenant_id` |
+| `campaigns.dispatch_campaign` | `campaign_id`, `tenant_id` |
 | `knowledge.process_document` | `document_id`, `tenant_id` |
-| `billing.renew_subscriptions` | (beat, global) |
+| `billing.renew_subscriptions` | (beat, global; percorre tenants activos) |
 | `notifications.dispatch` | `notification_id`, `tenant_id` |
 
 Requisitos: idempotentes (regra global 11), retries com backoff, `tenant_id` sempre no payload (regra global 14), logs em `workflow_log`/`audit_log` conforme aplicável.

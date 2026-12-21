@@ -205,6 +205,13 @@ def _touch_contact(contact: Contact) -> None:
 def create_contact(*, tenant, actor=None, tags=(), custom_fields=None, **fields) -> Contact:
     _assert_fields(fields, CONTACT_FIELDS)
     with tenant_context(tenant):
+        from apps.billing.services import enforce_limit_if_subscribed
+
+        enforce_limit_if_subscribed(
+            tenant=tenant,
+            limit_key="contacts",
+            current_count=Contact.objects.filter(tenant=tenant).count(),
+        )
         payload = dict(fields)
         payload["phone"] = normalize_phone(payload.get("phone", ""))
         _check_phone_available(payload["phone"])

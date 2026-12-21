@@ -2,7 +2,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_datetime
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -28,10 +28,10 @@ def _dt(value):
 
 
 class PlanAPIView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
 
     def get(self, request):
-        qs = Plan.objects.filter(is_active=True).order_by('price_monthly', 'name')
+        qs = Plan.objects.filter(is_active=True, is_public=True).order_by('price_monthly', 'name')
         p = StandardPagination(); page = p.paginate_queryset(qs, request, view=self)
         return p.get_paginated_response([{
             'id': p_.id, 'public_id': str(p_.public_id), 'name': p_.name, 'slug': p_.slug,
@@ -108,7 +108,9 @@ class SubscriptionActionAPIView(APIView):
         sub = get_object_or_404(Subscription.objects.filter(tenant=request.tenant), public_id=public_id)
         try:
             if action == 'cancel':
-                sub = services.cancel_subscription(tenant=request.tenant, actor=request.user, membership=request.membership, subscription=sub, reason=request.data.get('reason',''), immediate=bool(request.data.get('immediate', True)))
+                sub = services.cancel_subscription(tenant=request.tenant, actor=request.user, membership=request.membership, subscription=sub, reason=request.data.get('reason',''), immediate=bool(request.data.get('immediate', False)))
+            elif action == "reactivate":
+                sub = services.reactivate_subscription(tenant=request.tenant, actor=request.user, membership=request.membership, subscription=sub)
             elif action == 'renew':
                 sub = services.renew_subscription(tenant=request.tenant, actor=request.user, membership=request.membership, subscription=sub)
             elif action == 'past-due':
@@ -122,7 +124,10 @@ class SubscriptionActionAPIView(APIView):
 
 class PaymentAPIView(APIView):
     permission_classes = [IsAuthenticated, ActiveOrganizationPermission, HasPermissionKey]
-    permission_key = 'billing.manage'
+
+    def get_permissions(self):
+        self.permission_key = "billing.view" if self.request.method == "GET" else "billing.manage"
+        return super().get_permissions()
 
     def get(self, request):
         qs = Payment.objects.filter(tenant=request.tenant).select_related('subscription').order_by('-paid_at')
@@ -139,11 +144,37 @@ class PaymentAPIView(APIView):
                 tenant=request.tenant, actor=request.user, membership=request.membership, subscription=sub,
                 amount=request.data.get('amount'), currency=request.data.get('currency', sub.plan.currency),
                 method=request.data.get('method', Payment.Method.MANUAL), reference=request.data.get('reference',''),
-                notes=request.data.get('notes',''), status=request.data.get('status', Payment.Status.CONFIRMED), invoice=invoice,
+                notes=request.data.get('notes',''), status=request.data.get('status', Payment.Status.PENDING), invoice=invoice,
             )
         except (DjangoValidationError, DjangoPermissionDenied) as exc:
             return _err(exc)
         return Response({'id': payment.id, 'public_id': str(payment.public_id), 'status': payment.status, 'amount': str(payment.amount)}, status=201)
+
+
+class PlatformPaymentConfirmAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, public_id):
+        payment = get_object_or_404(
+            Payment.objects.unscoped().select_related("tenant", "invoice", "subscription__organization"),
+            public_id=public_id,
+        )
+        try:
+            payment = services.confirm_payment(
+                tenant=payment.tenant,
+                actor=request.user,
+                payment=payment,
+            )
+        except (DjangoValidationError, DjangoPermissionDenied) as exc:
+            return _err(exc)
+        return Response(
+            {
+                "public_id": str(payment.public_id),
+                "status": payment.status,
+                "confirmed_by": payment.confirmed_by_id,
+                "paid_at": payment.paid_at,
+            }
+        )
 
 
 class InvoiceAPIView(APIView):

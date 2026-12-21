@@ -49,6 +49,29 @@ def _tabs_context(request, active_tab: str) -> dict:
 
 
 def _render(request, template_name: str, context: dict):
+    view_name = request.resolver_match.url_name if request.resolver_match else ""
+    parent_by_view = {
+        "appointment_create": ("appointments:agenda", "Nova marcação"),
+        "service_create": ("appointments:service_list", "Novo serviço"),
+        "service_update": ("appointments:service_list", "Editar serviço"),
+        "professional_create": ("appointments:professional_list", "Novo profissional"),
+        "professional_update": ("appointments:professional_list", "Editar profissional"),
+        "availability_create": ("appointments:availability_list", "Nova disponibilidade"),
+        "availability_update": ("appointments:availability_list", "Editar disponibilidade"),
+    }
+    parent_name, page_label = parent_by_view.get(
+        view_name, ("appointments:agenda", "Marcações")
+    )
+    parent_url = reverse(parent_name)
+    context.setdefault("back_url", parent_url)
+    context.setdefault("back_label", "Voltar")
+    context.setdefault(
+        "breadcrumbs",
+        [
+            {"label": "Marcações", "url": reverse("appointments:agenda")},
+            {"label": page_label},
+        ],
+    )
     return render(request, template_name, context)
 
 
@@ -127,6 +150,12 @@ class AgendaView(TenantPermissionRequiredMixin, TemplateView):
 
         context.update(
             _tabs_context(request, "agenda"),
+            breadcrumbs=[
+                {"label": "Dashboard", "url": reverse("core:home")},
+                {"label": "Marcações"},
+            ],
+            back_url=reverse("core:home"),
+            back_label="Voltar ao dashboard",
             period=period,
             selected_date=selected_date,
             start_date=start_date,
@@ -208,6 +237,12 @@ class AppointmentDetailView(TenantPermissionRequiredMixin, TemplateView):
         can_manage = _can(request, "appointments.manage")
         context.update(
             _tabs_context(request, "agenda"),
+            breadcrumbs=[
+                {"label": "Marcações", "url": reverse("appointments:agenda")},
+                {"label": "Detalhe da marcação"},
+            ],
+            back_url=reverse("appointments:agenda"),
+            back_label="Voltar à agenda",
             appointment=appointment,
             history=list(appointment.status_history.all()),
             reschedule_form=RescheduleForm(
@@ -373,6 +408,12 @@ class ServiceListView(TenantPermissionRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context.update(
             _tabs_context(self.request, "services"),
+            breadcrumbs=[
+                {"label": "Marcações", "url": reverse("appointments:agenda")},
+                {"label": "Serviços"},
+            ],
+            back_url=reverse("appointments:agenda"),
+            back_label="Voltar à agenda",
             services=list(Service.objects.all().order_by("position", "name", "id")),
         )
         return context
@@ -493,6 +534,12 @@ class ProfessionalListView(TenantPermissionRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context.update(
             _tabs_context(self.request, "professionals"),
+            breadcrumbs=[
+                {"label": "Marcações", "url": reverse("appointments:agenda")},
+                {"label": "Profissionais"},
+            ],
+            back_url=reverse("appointments:agenda"),
+            back_label="Voltar à agenda",
             professionals=list(
                 Professional.objects.select_related("user").order_by("full_name", "id")
             ),
@@ -633,6 +680,12 @@ class AvailabilityListView(TenantPermissionRequiredMixin, TemplateView):
             queryset = queryset.filter(professional_id=int(raw_professional))
         context.update(
             _tabs_context(request, "availability"),
+            breadcrumbs=[
+                {"label": "Marcações", "url": reverse("appointments:agenda")},
+                {"label": "Disponibilidade"},
+            ],
+            back_url=reverse("appointments:agenda"),
+            back_label="Voltar à agenda",
             availabilities=list(queryset),
             professionals=list(Professional.objects.order_by("full_name", "id")),
             selected_professional=raw_professional if raw_professional.isdigit() else "",

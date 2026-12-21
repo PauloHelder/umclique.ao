@@ -1,7 +1,7 @@
 {% extends "base/dashboard_base.html" %}
 {% block title %}Dashboard — umclique{% endblock %}
 {% block content %}
-  {% include "components/layout/page_intro.html" with title="Dashboard" lead="Resumo da organização activa e da tua conta." %}
+  {% include "components/layout/page_intro.html" with title="Dashboard" lead="Resumo da organização activa e da tua conta." hide_back=True %}
 
   <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
     {% if show_contacts %}

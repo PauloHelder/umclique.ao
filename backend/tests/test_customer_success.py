@@ -43,6 +43,24 @@ def test_internal_info_protected(workspace, client):
     assert resp.status_code == 403
 
 
+def test_customer_success_team_can_manage_internal_data_but_not_platform_admin(workspace, client):
+    staff = make_user("customer-success-staff@x.ao", is_customer_success_staff=True)
+    headers = platform_headers(staff)
+    response = client.get("/api/v1/platform/cs/contracts/", **headers)
+    assert response.status_code == 200
+
+    forbidden = client.get("/api/v1/platform/metrics/", **headers)
+    assert forbidden.status_code == 403
+
+    from django.test import Client
+
+    web_client = Client()
+    web_client.force_login(staff)
+    page = web_client.get("/platform/cs/")
+    assert page.status_code == 200
+    assert "Customer Success" in page.content.decode("utf-8")
+
+
 def test_cs_api_create_contract_ticket_task(workspace, client):
     admin = make_user('cs-admin2@x.ao', is_platform_admin=True)
     headers = platform_headers(admin)

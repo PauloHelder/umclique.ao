@@ -1,5 +1,6 @@
 ﻿from pathlib import Path
 
+
 def test_backup_and_ops_artifacts_exist():
     root = Path(__file__).resolve().parents[2]
     backup = root / 'scripts' / 'backup_db.ps1'

@@ -6,6 +6,11 @@ from .base import LOGGING as _BASE_LOGGING
 from .base import env
 
 DEBUG = False
+PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", default="").rstrip("/")
+if PUBLIC_BASE_URL and not PUBLIC_BASE_URL.startswith("https://"):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("PUBLIC_BASE_URL tem de usar HTTPS em produção.")
 
 # Segurança (PRD 5.2) — sem valores por defeito: esquecer uma variável tem de falhar.
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS")

@@ -3,6 +3,8 @@
 CRM, automação de WhatsApp, marketing e atendimento ao cliente — plataforma SaaS multiempresa para Angola.
 
 Documentação de produto e técnica na pasta [`docs/`](docs/) e no [`PRD.md`](PRD.md).
+- Teste manual da aplicação: [`docs/TESTING_GUIDE.md`](docs/TESTING_GUIDE.md)
+- Teste da API REST: [`docs/API_TESTING.md`](docs/API_TESTING.md)
 
 ## Stack
 
@@ -20,6 +22,8 @@ cp .env.example .env
 docker compose up -d db redis
 docker compose up -d
 docker compose exec web python manage.py migrate
+docker compose exec web python manage.py seed_roles
+docker compose exec web python manage.py seed_plans
 ```
 
 - Aplicação: http://localhost:8000

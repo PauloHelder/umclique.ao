@@ -1,9 +1,9 @@
 ﻿{% extends "base/dashboard_base.html" %}
 {% block title %}Novo documento — umclique{% endblock %}
 {% block content %}
-  {% include "components/layout/page_intro.html" with title="Novo documento" lead="Carrega conteúdo para a base de conhecimento." %}
+  {% include "components/layout/page_intro.html" with title="Novo documento" lead="Carrega conteúdo para a base de conhecimento." breadcrumbs=breadcrumbs back_url=back_url back_label=back_label %}
   <p class="mb-4 text-sm text-muted">Base: <strong>{{ kb.name }}</strong></p>
-  <form method="post" class="max-w-3xl rounded-xl border border-border bg-surface p-6 shadow-card">
+  <form method="post" enctype="multipart/form-data" class="max-w-3xl rounded-xl border border-border bg-surface p-6 shadow-card">
     {% csrf_token %}
     {% for error in form.non_field_errors %}<div class="mb-4">{% include "components/feedback/alert.html" with variant="error" text=error %}</div>{% endfor %}
     <div class="space-y-4">{% for field in form %}{% include "components/forms/field.html" with field=field %}{% endfor %}</div>

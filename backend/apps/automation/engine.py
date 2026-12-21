@@ -559,7 +559,7 @@ def _action_create_appointment(config, payload, workflow, actor):
 
 def _action_run_ai(config, payload, workflow, actor):
     try:
-        from apps.ai_agents import services as ai_services
+        from apps.knowledge import services as ai_services
     except ImportError:
         raise PermanentWorkflowError("Accao run_ai_action indisponivel nesta versao.") from None
     if not hasattr(ai_services, "run_ai_action"):

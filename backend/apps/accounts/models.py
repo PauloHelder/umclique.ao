@@ -22,6 +22,7 @@ class User(TimestampedModel, AbstractBaseUser):
     full_name = models.CharField(max_length=120)
     phone = models.CharField(max_length=20, blank=True, null=True)  # E.164
     is_platform_admin = models.BooleanField(default=False)  # superadministrador (PRD 3.1)
+    is_customer_success_staff = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     email_verified_at = models.DateTimeField(blank=True, null=True)
     last_login_at = models.DateTimeField(blank=True, null=True)

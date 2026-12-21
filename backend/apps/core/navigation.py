@@ -59,6 +59,13 @@ NAVIGATION = [
         active_prefix="knowledge:",
     ),
     NavItem(
+        "Marketing",
+        "marketing:home",
+        "mail",
+        "marketing.view",
+        active_prefix="marketing:",
+    ),
+    NavItem(
         "Analytics",
         "analytics:dashboard",
         "history",
@@ -66,7 +73,7 @@ NAVIGATION = [
         active_prefix="analytics:",
     ),
     NavItem(
-        "Factura??o",
+        "Facturação",
         "billing:overview",
         "credit-card",
         "billing.view",
@@ -79,6 +86,13 @@ NAVIGATION = [
         "platform.organizations.manage",
         active_prefix="platform_admin:",
     ),
+    NavItem(
+        "Customer Success",
+        "customer_success:dashboard",
+        "users",
+        "cs.team",
+        active_prefix="customer_success:",
+    ),
 ]
 
 
@@ -87,7 +101,13 @@ def visible_navigation(request) -> list[dict]:
     current = request.resolver_match.view_name if request.resolver_match else ""
     items = []
     for item in NAVIGATION:
-        if item.permission and not has_permission(
+        if item.permission == "cs.team":
+            if not (
+                getattr(request.user, "is_platform_admin", False)
+                or getattr(request.user, "is_customer_success_staff", False)
+            ):
+                continue
+        elif item.permission and not has_permission(
             request.user, item.permission, request.membership
         ):
             continue

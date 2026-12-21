@@ -11,6 +11,7 @@ class AuditLog(TimestampedModel):
 
     class ActorType(models.TextChoices):
         PLATFORM = "platform", "Plataforma"
+        CUSTOMER_SUCCESS = "customer_success", "Customer Success"
         TENANT = "tenant", "Tenant"
 
     public_id = models.UUIDField(default=uuid4, unique=True, editable=False)

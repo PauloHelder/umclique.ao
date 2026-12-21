@@ -942,6 +942,9 @@ def create_appointment(
     if enforce_permission and actor is not None:
         resolved = _require_permission(tenant, actor, membership, "appointments.manage")
     with tenant_context(tenant, resolved):
+        from apps.billing.services import require_feature_if_subscribed
+
+        require_feature_if_subscribed(tenant=tenant, feature="appointments")
         appointment = _create_appointment_core(
             tenant=tenant,
             contact=contact,

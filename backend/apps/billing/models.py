@@ -66,6 +66,8 @@ class Subscription(TenantModel):
     current_period_start = models.DateTimeField()
     current_period_end = models.DateTimeField()
     cancel_at = models.DateTimeField(blank=True, null=True)
+    past_due_at = models.DateTimeField(blank=True, null=True)
+    suspended_at = models.DateTimeField(blank=True, null=True)
     cancelled_at = models.DateTimeField(blank=True, null=True)
     cancelled_reason = models.CharField(max_length=200, blank=True)
     activated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True, related_name="activated_subscriptions")
@@ -139,9 +141,10 @@ class Payment(TenantModel):
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.CONFIRMED)
     method = models.CharField(max_length=20, choices=Method.choices, default=Method.MANUAL)
     reference = models.CharField(max_length=120, blank=True)
-    paid_at = models.DateTimeField(default=timezone.now)
+    paid_at = models.DateTimeField(blank=True, null=True)
     notes = models.TextField(blank=True)
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True, related_name="recorded_payments")
+    confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True, related_name="confirmed_billing_payments")
 
     class Meta:
         ordering = ["-paid_at", "-id"]
@@ -149,3 +152,43 @@ class Payment(TenantModel):
 
     def __str__(self):
         return f"{self.amount} {self.currency} ({self.status})"
+
+
+class BillingEvent(TenantModel):
+    """Audit tenant-scoped de transicoes e operacoes de billing."""
+
+    subscription = models.ForeignKey(
+        Subscription,
+        on_delete=models.CASCADE,
+        blank=True,
+        null=True,
+        related_name="billing_events",
+    )
+    invoice = models.ForeignKey(
+        Invoice,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="billing_events",
+    )
+    payment = models.ForeignKey(
+        Payment,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="billing_events",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="billing_events",
+    )
+    action = models.CharField(max_length=80)
+    metadata = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["tenant", "action", "created_at"])]
+

@@ -777,7 +777,7 @@ def test_entity_status_changed_dispara_por_alteracao_de_lead(workspace):
         assert task.assignee_id == workspace.owner.pk
 
 
-def test_accoes_de_appointment_e_ia_indisponiveis_falham_controladamente(workspace):
+def test_accao_create_appointment_falha_controladamente_com_configuracao_invalida(workspace):
     # create_appointment ja existe (Sprint 08), mas falha de forma controlada
     # quando a configuracao nao permite resolver o contacto/agendamento.
     create_workflow(
@@ -801,6 +801,58 @@ def test_accoes_de_appointment_e_ia_indisponiveis_falham_controladamente(workspa
         execution = WorkflowExecution.objects.get()
         assert execution.status == WorkflowExecution.Status.FAILED
         assert "contacto" in execution.error_message.lower()
+
+
+def test_accao_run_ai_action_invoca_agente_knowledge(workspace):
+    from apps.knowledge import services as knowledge_services
+    from apps.knowledge.models import AIAgentExecution
+
+    knowledge_base = knowledge_services.create_knowledge_base(
+        tenant=workspace.tenant,
+        actor=workspace.owner,
+        name="FAQ automacao",
+    )
+    document = knowledge_services.create_document(
+        tenant=workspace.tenant,
+        actor=workspace.owner,
+        knowledge_base=knowledge_base,
+        title="Horario",
+        source_type="text",
+        content_text="A loja abre de segunda a sexta das 09:00 as 17:00.",
+    )
+    knowledge_services.process_document(tenant=workspace.tenant, document=document)
+    agent = knowledge_services.create_agent(
+        tenant=workspace.tenant,
+        actor=workspace.owner,
+        name="Agente workflow",
+        knowledge_base_ids=[knowledge_base.pk],
+    )
+    workflow = create_workflow(
+        workspace,
+        event_type=WorkflowTrigger.EventType.SCHEDULE_EVENT,
+        nodes=[
+            action_node(
+                "Consultar FAQ",
+                action="run_ai_action",
+                agent_id=agent.pk,
+                query="Qual o horario da loja?",
+            )
+        ],
+    )
+
+    services.emit_event(
+        tenant=workspace.tenant,
+        event_type=WorkflowTrigger.EventType.SCHEDULE_EVENT,
+        event_key="run-ai-action",
+        payload={},
+    )
+
+    with tenant_context(workspace.tenant):
+        execution = WorkflowExecution.objects.get(workflow=workflow)
+        ai_execution = AIAgentExecution.objects.get(ai_agent=agent)
+        assert execution.status == WorkflowExecution.Status.SUCCESS
+        assert ai_execution.status == AIAgentExecution.Status.SUCCESS
+        assert "09:00" in ai_execution.result_summary
 
 
 def test_reprocessamento_autorizado_e_historico_de_logs(workspace):

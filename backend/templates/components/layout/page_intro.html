@@ -1,4 +1,26 @@
 <div class="mb-6">
+  {% if not hide_back %}
+    <a href="{{ back_url|default:'/' }}" class="mb-3 inline-flex items-center gap-2 rounded-lg py-1 text-sm font-medium text-muted hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary" aria-label="{{ back_label|default:'Voltar' }}">
+      <span aria-hidden="true" class="text-lg leading-none">←</span>
+      <span>{{ back_label|default:"Voltar" }}</span>
+    </a>
+  {% endif %}
+  {% if breadcrumbs %}
+    <nav class="mb-2" aria-label="Breadcrumb">
+      <ol class="flex flex-wrap items-center gap-2 text-xs text-muted">
+        {% for crumb in breadcrumbs %}
+          <li class="flex items-center gap-2">
+            {% if not forloop.first %}<span aria-hidden="true">/</span>{% endif %}
+            {% if crumb.url and not forloop.last %}
+              <a href="{{ crumb.url }}" class="hover:text-primary hover:underline">{{ crumb.label }}</a>
+            {% else %}
+              <span {% if forloop.last %}aria-current="page" class="font-medium text-ink"{% endif %}>{{ crumb.label }}</span>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    </nav>
+  {% endif %}
   <h1 class="text-2xl font-semibold text-primary">{{ title }}</h1>
   {% if lead %}<p class="mt-1 text-sm text-muted">{{ lead }}</p>{% endif %}
 </div>

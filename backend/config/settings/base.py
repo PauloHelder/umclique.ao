@@ -163,11 +163,24 @@ CELERY_BEAT_SCHEDULE = {
         "task": "appointments.scan_reminders",
         "schedule": 300.0,
     },
+    "marketing-scan-scheduled-campaigns": {
+        "task": "campaigns.scan_scheduled",
+        "schedule": 60.0,
+    },
+    "billing-renew-subscriptions": {
+        "task": "billing.renew_subscriptions",
+        "schedule": 86400.0,
+    },
 }
 
 # WhatsApp — credenciais dos canais cifradas em BD (DATABASE_DESIGN.md §5).
 # Em produção definir WHATSAPP_ENCRYPTION_KEY (chave Fernet); sem ela é derivada de SECRET_KEY.
 WHATSAPP_ENCRYPTION_KEY = env("WHATSAPP_ENCRYPTION_KEY", default="")
+OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
+OPENAI_BASE_URL = env("OPENAI_BASE_URL", default="")
+OLLAMA_BASE_URL = env("OLLAMA_BASE_URL", default="")
+AI_PROVIDER_SIMULATE = env.bool("AI_PROVIDER_SIMULATE", default=False)
+AI_HTTP_TIMEOUT = env.int("AI_HTTP_TIMEOUT", default=30)
 # Meta WhatsApp Cloud API
 META_APP_SECRET = env("META_APP_SECRET", default="")
 META_WEBHOOK_VERIFY_TOKEN = env("META_WEBHOOK_VERIFY_TOKEN", default="")
@@ -200,6 +213,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
+KNOWLEDGE_MAX_UPLOAD_BYTES = env.int("KNOWLEDGE_MAX_UPLOAD_BYTES", default=10 * 1024 * 1024)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -211,6 +225,7 @@ EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@umclique.ao")
+PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", default="").rstrip("/")
 
 # Logging estruturado (PRD 5.5). A produção troca o formatter para JSON.
 LOGGING = {

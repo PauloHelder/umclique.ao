@@ -6,13 +6,22 @@ para compatibilidade com o ambiente; a consulta RAG filtra sempre por tenant/bas
 """
 
 from decimal import Decimal
+from pathlib import Path
 from uuid import uuid4
 
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils.text import get_valid_filename
 
 from apps.tenants.models import TenantModel
+from apps.whatsapp.crypto import decrypt_value, encrypt_value
+
+
+def knowledge_document_upload_path(instance, filename):
+    extension = Path(filename).suffix.lower()
+    safe_name = get_valid_filename(Path(filename).stem)[:80] or "document"
+    return f"knowledge/{instance.tenant_id}/{uuid4().hex}-{safe_name}{extension}"
 
 
 class KnowledgeBase(TenantModel):
@@ -50,6 +59,8 @@ class KnowledgeDocument(TenantModel):
     source_type = models.CharField(max_length=20, choices=SourceType.choices, default=SourceType.TEXT)
     title = models.CharField(max_length=200)
     content_text = models.TextField(blank=True)
+    uploaded_file = models.FileField(upload_to=knowledge_document_upload_path, blank=True)
+    original_filename = models.CharField(max_length=255, blank=True)
     file_url = models.URLField(blank=True)
     source_url = models.URLField(blank=True)
     size_bytes = models.BigIntegerField(default=0)
@@ -92,6 +103,7 @@ class DocumentChunk(TenantModel):
     chunk_index = models.PositiveIntegerField(default=0)
     content = models.TextField()
     token_count = models.PositiveIntegerField(default=0)
+    embedding_model = models.CharField(max_length=80, default="hashing-v1")
     # Embedding como JSON (lista de floats) - compatível sem pgvector.
     embedding = models.JSONField(default=list, blank=True)
 
@@ -115,6 +127,7 @@ class AIModelConfiguration(models.Model):
 
     provider = models.CharField(max_length=40, choices=Provider.choices, default=Provider.OPENAI)
     model = models.CharField(max_length=80)
+    embedding_model = models.CharField(max_length=80, default="text-embedding-3-small")
     base_url = models.URLField(blank=True)
     api_key_encrypted = models.TextField(blank=True)
     is_active = models.BooleanField(default=False)
@@ -129,6 +142,14 @@ class AIModelConfiguration(models.Model):
 
     def __str__(self) -> str:
         return f"{self.provider}:{self.model}"
+
+    @property
+    def api_key(self) -> str:
+        return decrypt_value(self.api_key_encrypted)
+
+    @api_key.setter
+    def api_key(self, value: str) -> None:
+        self.api_key_encrypted = encrypt_value(value or "")
 
 
 class AIAgent(TenantModel):

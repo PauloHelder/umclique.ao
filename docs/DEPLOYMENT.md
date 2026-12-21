@@ -17,6 +17,7 @@ Definir no Easypanel (não commitar segredos):
 - `DJANGO_DEBUG=False`
 - `DJANGO_ALLOWED_HOSTS=app.seudominio.ao`
 - `DJANGO_CSRF_TRUSTED_ORIGINS=https://app.seudominio.ao`
+- `PUBLIC_BASE_URL=https://app.seudominio.ao` (links públicos de cancelamento de marketing)
 - `DATABASE_URL=postgresql://...`
 - `REDIS_URL=redis://...`
 - `CELERY_BROKER_URL=redis://...`

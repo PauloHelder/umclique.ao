@@ -112,6 +112,7 @@ Utilizador global (pode pertencer a várias organizações — PRD Módulo 02).
 | full_name | Char(120) | |
 | phone | Char(20) | nullable, E.164 |
 | is_platform_admin | Bool | superadministrador (PRD 3.1) — default False |
+| is_customer_success_staff | Bool | equipa interna de Customer Success; acesso sem membership de tenant |
 | is_active | Bool | |
 | email_verified_at | DateTime | nullable |
 | last_login_at | DateTime | nullable |

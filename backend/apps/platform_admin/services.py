@@ -1,6 +1,9 @@
 ﻿"""Serviços de Superadmin & Platform Management (Sprint 13)."""
 
+from decimal import Decimal, InvalidOperation
+
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 
@@ -16,6 +19,34 @@ from .models import AuditLog
 def require_platform_admin(actor):
     if not getattr(actor, 'is_authenticated', False) or not getattr(actor, 'is_platform_admin', False):
         raise PermissionDenied('Apenas superadministrador pode aceder a esta area.')
+
+
+def require_customer_success_staff(actor):
+    if not getattr(actor, "is_authenticated", False) or not (
+        getattr(actor, "is_platform_admin", False)
+        or getattr(actor, "is_customer_success_staff", False)
+    ):
+        raise PermissionDenied("Apenas superadmin ou equipa de Customer Success.")
+
+
+def log_cs_action(*, actor, action, target_type="", target_id="", tenant=None, organization=None, metadata=None, ip_address=None, notes=""):
+    require_customer_success_staff(actor)
+    return AuditLog.objects.create(
+        actor=actor,
+        actor_type=(
+            AuditLog.ActorType.PLATFORM
+            if actor.is_platform_admin
+            else AuditLog.ActorType.CUSTOMER_SUCCESS
+        ),
+        action=action,
+        target_type=str(target_type or ""),
+        target_id=str(target_id or ""),
+        tenant=tenant,
+        organization=organization,
+        metadata=metadata or {},
+        ip_address=ip_address,
+        notes=str(notes or ""),
+    )
 
 
 def log_action(*, actor, action, target_type='', target_id='', tenant=None, organization=None, metadata=None, ip_address=None, notes=''):
@@ -42,6 +73,7 @@ def list_organizations(*, actor, status=''):
     return qs
 
 
+@transaction.atomic
 def update_organization_status(*, actor, organization: Organization, status, reason='', ip_address=None):
     require_platform_admin(actor)
     allowed = {c for c, _ in Organization.Status.choices}
@@ -76,14 +108,37 @@ def list_users(*, actor, q=''):
     return qs
 
 
-def update_user_status(*, actor, user: User, is_active, ip_address=None):
+@transaction.atomic
+def update_user_status(*, actor, user: User, is_active=None, is_customer_success_staff=None, ip_address=None):
     require_platform_admin(actor)
-    if user.pk == actor.pk and not is_active:
+    if user.pk == actor.pk and is_active is False:
         raise ValidationError('Nao podes desactivar a tua propria conta.')
-    old = user.is_active
-    user.is_active = bool(is_active)
-    user.save(update_fields=['is_active'])
-    log_action(actor=actor, action='user.status_changed', target_type='user', target_id=str(user.public_id), metadata={'from': old, 'to': user.is_active, 'email': user.email}, ip_address=ip_address)
+    changes = {}
+    update_fields = []
+    if is_active is not None and user.is_active != bool(is_active):
+        changes["is_active"] = {"from": user.is_active, "to": bool(is_active)}
+        user.is_active = bool(is_active)
+        update_fields.append("is_active")
+    if (
+        is_customer_success_staff is not None
+        and user.is_customer_success_staff != bool(is_customer_success_staff)
+    ):
+        changes["is_customer_success_staff"] = {
+            "from": user.is_customer_success_staff,
+            "to": bool(is_customer_success_staff),
+        }
+        user.is_customer_success_staff = bool(is_customer_success_staff)
+        update_fields.append("is_customer_success_staff")
+    if update_fields:
+        user.save(update_fields=update_fields)
+        log_action(
+            actor=actor,
+            action="user.access_changed",
+            target_type="user",
+            target_id=str(user.public_id),
+            metadata={"changes": changes, "email": user.email},
+            ip_address=ip_address,
+        )
     return user
 
 
@@ -92,19 +147,58 @@ def list_plans(*, actor):
     return Plan.objects.all().order_by('price_monthly', 'name')
 
 
+@transaction.atomic
 def update_plan(*, actor, plan: Plan, **fields):
     require_platform_admin(actor)
     allowed = {'name', 'description', 'price_monthly', 'price_annual', 'currency', 'trial_days', 'is_active', 'is_public', 'limits', 'features'}
+    unknown = set(fields) - allowed
+    if unknown:
+        raise ValidationError(f"Campos de plano nao suportados: {', '.join(sorted(unknown))}.")
     changes = {}
     for k, v in fields.items():
         if k in allowed and v is not None:
+            if k in {"price_monthly", "price_annual"}:
+                try:
+                    v = Decimal(str(v))
+                except (InvalidOperation, TypeError, ValueError) as exc:
+                    raise ValidationError(f"{k} tem de ser um valor monetario valido.") from exc
+                if v < 0:
+                    raise ValidationError("Os precos nao podem ser negativos.")
+            elif k == "trial_days":
+                try:
+                    v = int(v)
+                except (TypeError, ValueError) as exc:
+                    raise ValidationError("trial_days tem de ser inteiro.") from exc
+                if v < 0:
+                    raise ValidationError("trial_days nao pode ser negativo.")
+            elif k == "currency":
+                v = str(v).strip().upper()
+                if len(v) != 3 or not v.isalpha():
+                    raise ValidationError("A moeda deve ser um codigo ISO de tres letras.")
+            elif k in {"limits", "features"} and not isinstance(v, dict):
+                raise ValidationError(f"{k} tem de ser um objecto JSON.")
+            elif k == "name":
+                v = str(v).strip()
+                if not v:
+                    raise ValidationError("O nome do plano e obrigatorio.")
             old = getattr(plan, k)
             if old != v:
                 setattr(plan, k, v)
                 changes[k] = {'from': old, 'to': v}
     if changes:
         plan.save()
-        log_action(actor=actor, action='plan.updated', target_type='plan', target_id=str(plan.public_id), metadata={'changes': {k: {'to': str(v['to'])} for k, v in changes.items()} })
+        log_action(
+            actor=actor,
+            action='plan.updated',
+            target_type='plan',
+            target_id=str(plan.public_id),
+            metadata={
+                'changes': {
+                    key: {'from': str(value['from']), 'to': str(value['to'])}
+                    for key, value in changes.items()
+                }
+            },
+        )
     return plan
 
 
@@ -143,9 +237,10 @@ def usage_overview(*, actor):
 
 def list_channels(*, actor):
     require_platform_admin(actor)
-    return Channel.objects.unscoped().select_related('tenant').order_by('-created_at')
+    return Channel.objects.unscoped().select_related('tenant', 'whatsapp_account').order_by('-created_at')
 
 
+@transaction.atomic
 def update_channel_status(*, actor, channel: Channel, status, ip_address=None):
     require_platform_admin(actor)
     allowed = {c for c, _ in Channel.Status.choices}
@@ -158,11 +253,23 @@ def update_channel_status(*, actor, channel: Channel, status, ip_address=None):
     return channel
 
 
-def list_audit_logs(*, actor, tenant_id=None, action=''):
+def list_audit_logs(*, actor, tenant_id=None, actor_filter="", action='', date_from=None, date_to=None):
     require_platform_admin(actor)
     qs = AuditLog.objects.select_related('actor', 'tenant', 'organization').all()
     if tenant_id:
-        qs = qs.filter(tenant_id=tenant_id)
+        if str(tenant_id).isdigit():
+            qs = qs.filter(tenant_id=int(tenant_id))
+        else:
+            qs = qs.filter(tenant__public_id=tenant_id)
+    if actor_filter:
+        if str(actor_filter).isdigit():
+            qs = qs.filter(actor_id=int(actor_filter))
+        else:
+            qs = qs.filter(actor__email__icontains=str(actor_filter))
     if action:
         qs = qs.filter(action__icontains=action)
+    if date_from:
+        qs = qs.filter(created_at__gte=date_from)
+    if date_to:
+        qs = qs.filter(created_at__lte=date_to)
     return qs

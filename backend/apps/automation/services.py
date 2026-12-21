@@ -130,6 +130,13 @@ def create_workflow(
         raise ValidationError("O limite diario tem de ser pelo menos 1.")
 
     with tenant_context(tenant):
+        from apps.billing.services import enforce_limit_if_subscribed
+
+        enforce_limit_if_subscribed(
+            tenant=tenant,
+            limit_key="automations",
+            current_count=Workflow.objects.filter(tenant=tenant).count(),
+        )
         workflow = Workflow.objects.create(
             tenant=tenant,
             name=name,

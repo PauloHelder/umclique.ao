@@ -1,0 +1,106 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Marketing — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Marketing" lead="Listas, segmentos, campanhas e calendário editorial." breadcrumbs=breadcrumbs back_url=back_url %}
+
+  <div class="mb-6 flex flex-wrap gap-2">
+    {% if can_manage_segments %}
+      <a class="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white hover:opacity-90" href="{% url 'marketing:list_create' %}">Nova lista</a>
+      <a class="rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-ink hover:bg-surface-alt" href="{% url 'marketing:segment_create' %}">Novo segmento</a>
+    {% endif %}
+    {% if can_manage_campaigns %}
+      <a class="rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-ink hover:bg-surface-alt" href="{% url 'marketing:campaign_create' %}">Nova campanha</a>
+    {% endif %}
+    {% if can_manage_content %}
+      <a class="rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-ink hover:bg-surface-alt" href="{% url 'marketing:content_create' %}">Adicionar conteúdo</a>
+    {% endif %}
+  </div>
+
+  <div class="grid gap-6 xl:grid-cols-2">
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card">
+      <div class="mb-4 flex items-center justify-between"><h2 class="font-semibold text-ink">Listas</h2><span class="text-xs text-muted">{{ lists|length }}</span></div>
+      <ul class="divide-y divide-border">
+        {% for item in lists %}
+          <li class="flex items-center justify-between gap-3 py-3">
+            <div><p class="font-medium text-ink">{{ item.name }}</p><p class="text-xs text-muted">{{ item.members.count }} contactos · {{ item.description|default:"Sem descrição" }}</p></div>
+            <span class="text-xs text-muted">{% if item.is_active %}Activa{% else %}Inactiva{% endif %}</span>
+          </li>
+        {% empty %}<li class="py-3 text-sm text-muted">Ainda não existem listas.</li>{% endfor %}
+      </ul>
+      {% if can_manage_segments and lists %}
+        <form method="post" action="{% url 'marketing:list_member_add' %}" class="mt-4 grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
+          {% csrf_token %}
+          {% for field in member_form %}
+            <div><label class="mb-1 block text-xs font-medium text-muted" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<p class="mt-1 text-xs text-danger">{{ error }}</p>{% endfor %}</div>
+          {% endfor %}
+          <button class="self-end rounded-lg border border-border px-3 py-2 text-sm font-medium text-ink hover:bg-surface-alt" type="submit">Adicionar contacto</button>
+        </form>
+      {% endif %}
+    </section>
+
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card">
+      <div class="mb-4 flex items-center justify-between"><h2 class="font-semibold text-ink">Segmentos dinâmicos</h2><span class="text-xs text-muted">{{ segments|length }}</span></div>
+      <ul class="divide-y divide-border">
+        {% for item in segments %}
+          <li class="py-3"><p class="font-medium text-ink">{{ item.name }}</p><p class="text-xs text-muted">{{ item.filters }} · {{ item.description|default:"Sem descrição" }}</p></li>
+        {% empty %}<li class="py-3 text-sm text-muted">Ainda não existem segmentos.</li>{% endfor %}
+      </ul>
+    </section>
+
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card xl:col-span-2">
+      <div class="mb-4 flex items-center justify-between"><h2 class="font-semibold text-ink">Campanhas</h2><span class="text-xs text-muted">{{ campaigns|length }}</span></div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-left text-sm">
+          <thead class="text-xs uppercase text-muted"><tr><th class="py-2 pr-4">Campanha</th><th class="py-2 pr-4">Canal</th><th class="py-2 pr-4">Estado</th><th class="py-2 pr-4">Agendamento</th><th class="py-2">Acções</th></tr></thead>
+          <tbody class="divide-y divide-border">
+            {% for campaign in campaigns %}
+              <tr><td class="py-3 pr-4 font-medium text-ink">{{ campaign.name }}</td><td class="py-3 pr-4 text-muted">{{ campaign.channel }}</td><td class="py-3 pr-4 text-muted">{{ campaign.get_status_display }}</td><td class="py-3 pr-4 text-muted">{{ campaign.scheduled_at|default:"—" }}</td>
+                <td class="py-3">
+                  {% if can_manage_campaigns and campaign.status == "draft" %}
+                    <form method="post" action="{% url 'marketing:campaign_send' campaign.public_id %}" class="inline">{% csrf_token %}<button class="rounded border border-border px-2 py-1 text-xs hover:bg-surface-alt" type="submit">Enviar</button></form>
+                  {% elif can_manage_campaigns and campaign.status == "scheduled" %}
+                    <form method="post" action="{% url 'marketing:campaign_cancel' campaign.public_id %}" class="inline">{% csrf_token %}<button class="rounded border border-border px-2 py-1 text-xs hover:bg-surface-alt" type="submit">Cancelar</button></form>
+                  {% endif %}
+                  <a class="ml-2 text-xs font-medium text-primary hover:underline" href="{% url 'marketing:campaign_report' campaign.public_id %}">Relatório</a>
+                </td>
+              </tr>
+            {% empty %}<tr><td colspan="5" class="py-3 text-muted">Ainda não existem campanhas.</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card">
+      <div class="mb-4 flex items-center justify-between"><h2 class="font-semibold text-ink">Calendário editorial</h2><span class="text-xs text-muted">{{ content_items|length }}</span></div>
+      <ul class="divide-y divide-border">
+        {% for item in content_items %}
+          <li class="py-3"><div class="flex justify-between gap-3"><p class="font-medium text-ink">{{ item.title }}</p><span class="text-xs text-muted">{{ item.get_status_display }}</span></div><p class="mt-1 text-xs text-muted">{{ item.scheduled_for|default:"Sem data" }} · {{ item.channel }}</p></li>
+        {% empty %}<li class="py-3 text-sm text-muted">Sem conteúdos agendados.</li>{% endfor %}
+      </ul>
+    </section>
+
+    {% if can_manage_consent %}
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card">
+        <h2 class="mb-4 font-semibold text-ink">Registar consentimento</h2>
+        <form method="post" action="{% url 'marketing:consent_update' %}" class="space-y-3">
+          {% csrf_token %}
+          {% for field in consent_form %}
+            <div><label class="mb-1 block text-xs font-medium text-muted" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<p class="mt-1 text-xs text-danger">{{ error }}</p>{% endfor %}</div>
+          {% endfor %}
+          <button class="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white" type="submit">Guardar consentimento</button>
+        </form>
+      </section>
+    {% endif %}
+
+    {% if can_view_templates %}
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card xl:col-span-2">
+        <h2 class="mb-4 font-semibold text-ink">Templates WhatsApp disponíveis</h2>
+        <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {% for template in templates %}
+            <li class="rounded-lg border border-border p-3"><p class="font-medium text-ink">{{ template.name }} · {{ template.language }}</p><p class="mt-1 text-xs text-muted">{{ template.get_status_display }} · {{ template.get_category_display }}</p></li>
+          {% empty %}<li class="text-sm text-muted">Não há templates sincronizados.</li>{% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+  </div>
+{% endblock %}

@@ -1,15 +1,72 @@
-﻿{% extends "base/dashboard_base.html" %}
+{% extends "base/dashboard_base.html" %}
 {% block title %}Analytics — umclique{% endblock %}
 {% block content %}
-  {% include "components/layout/page_intro.html" with title="Analytics" lead="Dados reais da organização por período." %}
+  {% include "components/layout/page_intro.html" with title="Analytics" lead="Relatórios reais da organização, filtrados por período e permissões." breadcrumbs=breadcrumbs back_url=back_url back_label=back_label %}
+
+  <form method="get" class="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface p-4">
+    <div><label class="mb-1 block text-xs font-medium text-muted" for="analytics-from">De</label><input id="analytics-from" type="date" name="from" value="{{ date_from }}" class="rounded-lg border border-border bg-surface px-3 py-2 text-sm"></div>
+    <div><label class="mb-1 block text-xs font-medium text-muted" for="analytics-to">Até</label><input id="analytics-to" type="date" name="to" value="{{ date_to }}" class="rounded-lg border border-border bg-surface px-3 py-2 text-sm"></div>
+    <button class="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white" type="submit">Aplicar filtros</button>
+    {% if can_export %}
+      <a class="rounded-lg border border-border px-4 py-2 text-sm font-medium text-ink hover:bg-surface-alt" href="{% url 'analytics:export' %}?report=overview&amp;from={{ date_from|urlencode }}&amp;to={{ date_to|urlencode }}">Exportar CSV</a>
+    {% endif %}
+  </form>
+
   <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
     <div class="rounded-xl border border-border bg-surface p-4 shadow-card"><p class="text-sm text-muted">Contactos</p><p class="mt-1 text-2xl font-semibold text-ink">{{ overview.contacts_total }}</p></div>
     <div class="rounded-xl border border-border bg-surface p-4 shadow-card"><p class="text-sm text-muted">Leads</p><p class="mt-1 text-2xl font-semibold text-ink">{{ overview.leads_total }}</p></div>
     <div class="rounded-xl border border-border bg-surface p-4 shadow-card"><p class="text-sm text-muted">Conversas abertas</p><p class="mt-1 text-2xl font-semibold text-ink">{{ overview.conversations_open }}</p></div>
-    <div class="rounded-xl border border-border bg-surface p-4 shadow-card"><p class="text-sm text-muted">Campanhas enviadas</p><p class="mt-1 text-2xl font-semibold text-ink">{{ overview.campaigns_sent }}</p></div>
+    <div class="rounded-xl border border-border bg-surface p-4 shadow-card"><p class="text-sm text-muted">Marcações no período</p><p class="mt-1 text-2xl font-semibold text-ink">{{ overview.appointments_in_period }}</p></div>
   </div>
+
   <div class="mt-6 grid gap-4 lg:grid-cols-2">
-    <section class="rounded-xl border border-border bg-surface p-5 shadow-card"><h2 class="font-semibold text-ink">Comercial (30 dias)</h2><p class="mt-3 text-sm text-muted">Leads criados: {{ commercial.leads_created }} · Ganhos: {{ commercial.leads_won }} · Perdidos: {{ commercial.leads_lost }} · Conversão: {{ commercial.conversion_rate }}%</p></section>
-    <section class="rounded-xl border border-border bg-surface p-5 shadow-card"><h2 class="font-semibold text-ink">Atendimento (30 dias)</h2><p class="mt-3 text-sm text-muted">Conversas não lidas: {{ attendance.unread_conversations }}</p></section>
+    {% if can_view_sales %}
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="font-semibold text-ink">Dashboard comercial</h2>
+          {% if can_export %}<a class="text-xs font-medium text-primary hover:underline" href="{% url 'analytics:export' %}?report=commercial&amp;from={{ date_from|urlencode }}&amp;to={{ date_to|urlencode }}">CSV</a>{% endif %}
+        </div>
+        <p class="mt-3 text-sm text-muted">Criados: {{ commercial.leads_created }} · Convertidos: {{ commercial.leads_converted }} · Perdidos: {{ commercial.leads_lost }}</p>
+        <p class="mt-1 text-sm font-medium text-ink">Conversão: {{ commercial.conversion_rate }}%</p>
+        <div class="mt-4 h-3 overflow-hidden rounded-full bg-surface-alt" role="img" aria-label="Taxa de conversão: {{ commercial.conversion_rate }}%">
+          <div class="h-full rounded-full bg-primary" style="width: {{ commercial.conversion_rate }}%"></div>
+        </div>
+      </section>
+    {% endif %}
+
+    {% if can_view_support %}
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="font-semibold text-ink">Dashboard de atendimento</h2>
+          {% if can_export %}<a class="text-xs font-medium text-primary hover:underline" href="{% url 'analytics:export' %}?report=attendance&amp;from={{ date_from|urlencode }}&amp;to={{ date_to|urlencode }}">CSV</a>{% endif %}
+        </div>
+        <p class="mt-3 text-sm text-muted">Conversas não lidas: {{ attendance.unread_conversations }}</p>
+        <h3 class="mt-4 text-xs font-semibold uppercase text-muted">Conversas por estado</h3>
+        <ul class="mt-2 space-y-2">{% for row in attendance.conversation_statuses %}
+          <li class="flex items-center gap-3 text-xs"><span class="w-24 text-muted">{{ row.status }}</span><div class="h-2 flex-1 overflow-hidden rounded-full bg-surface-alt"><div class="h-full bg-primary" style="width: {{ row.percentage }}%"></div></div><span class="w-8 text-right text-ink">{{ row.total }}</span></li>
+        {% empty %}<li class="text-sm text-muted">Sem conversas neste período.</li>{% endfor %}</ul>
+        <h3 class="mt-5 text-xs font-semibold uppercase text-muted">Mensagens enviadas por atendente</h3>
+        <ul class="mt-2 space-y-2">{% for row in attendance.agents %}
+          <li class="flex items-center gap-3 text-xs"><span class="w-32 truncate text-muted">{{ row.name }}</span><div class="h-2 flex-1 overflow-hidden rounded-full bg-surface-alt"><div class="h-full bg-accent" style="width: {{ row.percentage }}%"></div></div><span class="w-8 text-right text-ink">{{ row.total }}</span></li>
+        {% empty %}<li class="text-sm text-muted">Sem mensagens enviadas neste período.</li>{% endfor %}</ul>
+      </section>
+    {% endif %}
+
+    {% if can_view_marketing %}
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="font-semibold text-ink">Dashboard de marketing</h2>
+          {% if can_export %}<a class="text-xs font-medium text-primary hover:underline" href="{% url 'analytics:export' %}?report=marketing&amp;from={{ date_from|urlencode }}&amp;to={{ date_to|urlencode }}">CSV</a>{% endif %}
+        </div>
+        <p class="mt-3 text-sm text-muted">Campanhas: {{ marketing.campaigns_total }} · Enviadas: {{ marketing.campaigns_sent }}</p>
+        <p class="mt-1 text-sm text-muted">Destinatários: {{ marketing.recipients_total }} · Enviados: {{ marketing.recipients_sent }} · Falhados: {{ marketing.recipients_failed }} · Sem consentimento/opt-out: {{ marketing.recipients_skipped_opt_out }}</p>
+      </section>
+    {% endif %}
+
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card">
+      <h2 class="font-semibold text-ink">Actividade do período</h2>
+      <p class="mt-3 text-sm text-muted">Mensagens: {{ overview.messages_in_period }} · Campanhas enviadas: {{ overview.campaigns_sent }}</p>
+      <p class="mt-1 text-xs text-muted">{{ overview.period.from }} — {{ overview.period.to }}</p>
+    </section>
   </div>
 {% endblock %}

@@ -1,9 +1,8 @@
 ﻿"""Sprint 11 - Analytics & Reporting."""
 
+
 import pytest
 from rest_framework.authtoken.models import Token
-from django.utils import timezone
-from datetime import timedelta
 
 from apps.crm import services as crm_services
 from apps.tenants.context import tenant_context
@@ -55,3 +54,34 @@ def test_analytics_requires_permission(workspace, client):
     headers = api_auth(outsider, workspace)
     resp = client.get('/api/v1/analytics/overview/', **headers)
     assert resp.status_code in (403, 404)
+
+
+def test_analytics_validates_period_and_exports_csv(workspace, client):
+    headers = api_auth(workspace.owner, workspace)
+    invalid = client.get('/api/v1/analytics/overview/?from=not-a-date', **headers)
+    assert invalid.status_code == 400
+    assert invalid.json()["error"]["code"] == "validation_error"
+
+    exported = client.get("/api/v1/analytics/export/?report=overview", **headers)
+    assert exported.status_code == 200
+    assert exported["Content-Type"].startswith("text/csv")
+    assert "indicador" in exported.content.decode("utf-8-sig")
+
+
+def test_agent_dashboard_is_limited_to_assigned_contacts(workspace, client):
+    from tests.factories import add_user_to
+
+    with tenant_context(workspace.tenant):
+        crm_services.create_contact(
+            tenant=workspace.tenant,
+            first_name="Owner contact",
+            phone="+244900301",
+            owner=workspace.owner,
+        )
+    agent = add_user_to(workspace, "analytics-agent@example.com", "agent")
+    headers = api_auth(agent.user, workspace)
+
+    response = client.get("/api/v1/analytics/overview/", **headers)
+
+    assert response.status_code == 200
+    assert response.json()["contacts_total"] == 0

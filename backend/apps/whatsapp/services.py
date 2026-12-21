@@ -159,6 +159,14 @@ def create_channel(
 ) -> Channel:
     """Cria o canal, a conta WhatsApp associada e guarda as credenciais cifradas."""
     with tenant_context(tenant):
+        from apps.billing.services import enforce_limit_if_subscribed, require_feature_if_subscribed
+
+        require_feature_if_subscribed(tenant=tenant, feature="whatsapp")
+        enforce_limit_if_subscribed(
+            tenant=tenant,
+            limit_key="channels",
+            current_count=Channel.objects.filter(tenant=tenant).count(),
+        )
         name = (name or "").strip()
         phone_number_id = (phone_number_id or "").strip()
         waba_id = (waba_id or "").strip()
@@ -509,6 +517,36 @@ def send_message(
                 "A conversa está fechada. Abre uma nova conversa para enviar mensagens."
             )
 
+        from apps.billing.services import (
+            enforce_limit_if_subscribed,
+            get_current_subscription,
+            require_feature_if_subscribed,
+        )
+
+        require_feature_if_subscribed(tenant=tenant, feature="whatsapp")
+        subscription = get_current_subscription(tenant=tenant)
+        if subscription is not None:
+            has_period_outbound = Message.objects.filter(
+                conversation=conversation,
+                direction=Message.Direction.OUTBOUND,
+                created_at__gte=subscription.current_period_start,
+            ).exists()
+            if not has_period_outbound:
+                used_conversations = (
+                    Message.objects.filter(
+                        direction=Message.Direction.OUTBOUND,
+                        created_at__gte=subscription.current_period_start,
+                    )
+                    .values("conversation_id")
+                    .distinct()
+                    .count()
+                )
+                enforce_limit_if_subscribed(
+                    tenant=tenant,
+                    limit_key="conversations_monthly",
+                    current_count=used_conversations,
+                )
+
         if sender_type is None:
             sender_type = (
                 Message.SenderType.AGENT if sender is not None else Message.SenderType.SYSTEM
@@ -700,6 +738,16 @@ def _mark_channel_degraded(*, tenant, channel_id, reason: str) -> None:
     )
 
 
+def _sync_marketing_campaign_message(*, tenant, message: Message) -> None:
+    """Propaga estados de entrega ao módulo Marketing sem acoplamento de import."""
+    try:
+        from apps.marketing.services import sync_recipient_from_message
+
+        sync_recipient_from_message(tenant=tenant, message=message)
+    except Exception:
+        logger.exception("Falha ao sincronizar destinatario de campanha da mensagem %s", message.pk)
+
+
 def _apply_failure_to_message(
     *,
     tenant,
@@ -736,7 +784,9 @@ def _apply_failure_to_message(
         except Exception:
             logger.exception("Falha ao notificar o remetente da mensagem %s", message.pk)
     refreshed = Message.objects.filter(pk=message.pk).first()
-    return refreshed or message
+    refreshed = refreshed or message
+    _sync_marketing_campaign_message(tenant=tenant, message=refreshed)
+    return refreshed
 
 
 def mark_message_failed(
@@ -780,7 +830,9 @@ def mark_message_sent(
         if new_status == Message.Status.DELIVERED:
             fields["delivered_at"] = now
         Message.objects.filter(pk=message.pk).update(**fields)
-        return Message.objects.get(pk=message.pk)
+        refreshed = Message.objects.get(pk=message.pk)
+        _sync_marketing_campaign_message(tenant=tenant, message=refreshed)
+        return refreshed
 
 
 # --- Contas e templates a partir de webhooks -------------------------------
@@ -1005,6 +1057,33 @@ def _process_inbound_message(
         conversation_id=conversation.pk,
         message_id=message.pk,
     )
+    try:
+        from apps.marketing.models import ContactConsent
+        from apps.marketing.services import update_whatsapp_consent_from_keyword
+
+        consent = update_whatsapp_consent_from_keyword(
+            tenant=tenant,
+            contact=contact,
+            body=inbound.body,
+        )
+        if consent is not None:
+            acknowledgement = (
+                "As comunicacoes de marketing foram canceladas."
+                if consent.status == ContactConsent.Status.OPTED_OUT
+                else "Voltaste a autorizar comunicacoes de marketing."
+            )
+            try:
+                send_message(
+                    tenant=tenant,
+                    conversation=conversation,
+                    body=acknowledgement,
+                    sender_type=Message.SenderType.SYSTEM,
+                    client_message_id=f"consent-keyword-{message.pk}",
+                )
+            except Exception:
+                logger.exception("Falha ao confirmar a alteracao de consentimento por WhatsApp.")
+    except Exception:
+        logger.exception("Falha ao processar palavra-chave de consentimento WhatsApp.")
     return message
 
 
@@ -1063,7 +1142,10 @@ def _apply_status_update(*, tenant, status_update) -> Message | None:
             channel_id=message.conversation.channel_id,
             reason=fields["error_message"][:180],
         )
-    return Message.objects.filter(pk=message.pk).first()
+    refreshed = Message.objects.filter(pk=message.pk).first()
+    if refreshed is not None:
+        _sync_marketing_campaign_message(tenant=tenant, message=refreshed)
+    return refreshed
 
 
 # --- Webhooks: ingestão, resolução e processamento -------------------------

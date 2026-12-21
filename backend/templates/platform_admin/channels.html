@@ -3,9 +3,10 @@
 {% block content %}
   {% include "components/layout/page_intro.html" with title="Canais / Integrações" lead="Gestão global de canais." %}
   <div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
-    <table class="min-w-full text-sm"><thead class="bg-surface-alt text-left text-muted"><tr><th class="px-4 py-3">Nome</th><th class="px-4 py-3">Provider</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3">Tenant</th></tr></thead>
+    <table class="min-w-full text-sm"><thead class="bg-surface-alt text-left text-muted"><tr><th class="px-4 py-3">Nome</th><th class="px-4 py-3">Provider</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3">Tenant</th><th class="px-4 py-3">Acção</th></tr></thead>
     <tbody>{% for c in channels %}
-      <tr class="border-t border-border"><td class="px-4 py-3 text-ink">{{ c.name }}</td><td class="px-4 py-3 text-muted">{{ c.provider }}</td><td class="px-4 py-3 text-muted">{{ c.status }}</td><td class="px-4 py-3 text-muted">{{ c.tenant_id }}</td></tr>
-    {% empty %}<tr><td class="px-4 py-4 text-muted" colspan="4">Sem canais.</td></tr>{% endfor %}</tbody></table>
+      <tr class="border-t border-border"><td class="px-4 py-3 text-ink">{{ c.name }}</td><td class="px-4 py-3 text-muted">{{ c.whatsapp_account.provider|default:"—" }}</td><td class="px-4 py-3 text-muted">{{ c.status }}</td><td class="px-4 py-3 text-muted">{{ c.tenant_id }}</td>
+        <td class="px-4 py-3"><form method="post" action="{% url 'platform_admin:channel_status' c.public_id %}" class="flex gap-2">{% csrf_token %}<select name="status" class="rounded border border-border px-2 py-1 text-xs"><option value="connected">Ligado</option><option value="degraded">Degradado</option><option value="disconnected">Desligado</option><option value="pending">Pendente</option></select><button class="rounded border border-border px-2 py-1 text-xs" type="submit">Actualizar</button></form></td></tr>
+    {% empty %}<tr><td class="px-4 py-4 text-muted" colspan="5">Sem canais.</td></tr>{% endfor %}</tbody></table>
   </div>
 {% endblock %}

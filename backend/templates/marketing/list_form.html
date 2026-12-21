@@ -1,0 +1,13 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Nova lista — Marketing{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Nova lista" lead="Cria uma lista estática de contactos autorizados." breadcrumbs=breadcrumbs back_url=back_url back_label=back_label %}
+  <form method="post" class="max-w-2xl space-y-4 rounded-xl border border-border bg-surface p-5 shadow-card">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}<p class="text-sm text-danger">{{ error }}</p>{% endfor %}
+    {% for field in form %}
+      <div><label class="mb-1 block text-sm font-medium text-ink" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<p class="mt-1 text-xs text-danger">{{ error }}</p>{% endfor %}</div>
+    {% endfor %}
+    <button class="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white" type="submit">Criar lista</button>
+  </form>
+{% endblock %}

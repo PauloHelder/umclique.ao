@@ -71,7 +71,7 @@ def create_organization(*, user, legal_name: str, trading_name: str = "", **fiel
             status=Organization.Status.ACTIVE,
             **fields,
         )
-        Membership.objects.unscoped().create(
+        membership = Membership.objects.unscoped().create(
             tenant=tenant,
             organization=organization,
             user=user,
@@ -79,6 +79,21 @@ def create_organization(*, user, legal_name: str, trading_name: str = "", **fiel
             status=Membership.Status.ACTIVE,
             joined_at=timezone.now(),
         )
+        # Se o catálogo Starter foi inicializado, novas organizações começam no trial
+        # configurado; instalações antigas/pre-billing continuam a funcionar sem plano.
+        from apps.billing.models import Plan
+
+        starter_plan = Plan.objects.filter(slug="starter", is_active=True).first()
+        if starter_plan and starter_plan.trial_days > 0:
+            from apps.billing.services import start_trial
+
+            start_trial(
+                tenant=tenant,
+                actor=user,
+                membership=membership,
+                plan=starter_plan,
+                organization=organization,
+            )
     return organization
 
 
@@ -104,6 +119,18 @@ def add_member(
     ou pertencer à própria organização."""
     if not role.is_system and role.organization_id != organization.pk:
         raise TenantMismatch("O papel pertence a outra organização.")
+    from apps.billing.services import enforce_limit_if_subscribed
+
+    active_members = Membership.objects.unscoped().filter(
+        tenant=organization.tenant,
+        organization=organization,
+        status__in=[Membership.Status.ACTIVE, Membership.Status.INVITED],
+    ).count()
+    enforce_limit_if_subscribed(
+        tenant=organization.tenant,
+        limit_key="users",
+        current_count=active_members,
+    )
     membership = Membership.objects.unscoped().create(
         tenant=organization.tenant,
         organization=organization,
