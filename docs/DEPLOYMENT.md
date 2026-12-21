@@ -9,6 +9,12 @@ Serviços (mesma imagem Docker, comandos diferentes):
 - **redis**: Redis 7
 
 Imagem: build a partir de `infrastructure/docker/Dockerfile` (contexto raiz do repo).
+O `infrastructure/docker/entrypoint.sh` executa no arranque de todos os serviços:
+`migrate` (desactivável com `AUTO_MIGRATE=false` — usado no worker/beat),
+`collectstatic`, `seed_roles`, `seed_plans` e criação opcional do superadmin
+(`DJANGO_SUPERUSER_EMAIL`/`DJANGO_SUPERUSER_PASSWORD`/`DJANGO_SUPERUSER_FULL_NAME`).
+
+**Passo a passo completo:** [`infrastructure/easypanel/README.md`](../infrastructure/easypanel/README.md).
 
 ## Variáveis de ambiente (produção)
 Definir no Easypanel (não commitar segredos):
@@ -32,7 +38,7 @@ Definir no Easypanel (não commitar segredos):
 - Forçar HTTPS (DJANGO/Proxy).
 
 ## Webhooks
-- Endpoint Meta: `https://<dominio>/webhooks/whatsapp/meta/`
+- Endpoint Meta: `https://<dominio>/webhooks/meta/whatsapp/`
 - Configurar `META_WEBHOOK_VERIFY_TOKEN` e `META_APP_SECRET`.
 - Garantir que serviço `web` está público e `worker` está a correr.
 
@@ -52,9 +58,10 @@ Definir no Easypanel (não commitar segredos):
 - Manter credenciais Meta/WhatsApp em modo sandbox/simulado.
 
 ## Checklist de lançamento
-- [ ] Migrações aplicadas (`python manage.py migrate`)
-- [ ] `collectstatic` executado
-- [ ] Superadmin criado
+- [ ] Migrações aplicadas (entrypoint: `python manage.py migrate`)
+- [ ] `collectstatic` executado (sem 404 em CSS/JS)
+- [ ] `AUTO_MIGRATE=false` definido em `worker` e `beat`
+- [ ] Superadmin criado (entrypoint, via `DJANGO_SUPERUSER_EMAIL`)
 - [ ] Domínio + SSL activos
 - [ ] Web/worker/beat saudáveis
 - [ ] Webhook Meta validado (quando credenciais reais disponíveis)

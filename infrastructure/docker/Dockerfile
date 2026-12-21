@@ -16,7 +16,11 @@ RUN pip install --no-cache-dir -r requirements/${REQUIREMENTS}
 
 COPY backend/ .
 
+# Entrypoint: migrações, collectstatic, seeds e superadmin opcional no arranque.
+COPY infrastructure/docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+
 RUN mkdir -p staticfiles media \
+    && chmod +x /usr/local/bin/entrypoint.sh \
     && find /app -type f -exec chmod 644 {} + \
     && find /app -type d -exec chmod 755 {} + \
     && chown -R umclique:umclique /app
@@ -25,4 +29,5 @@ USER umclique
 
 EXPOSE 8000
 
+ENTRYPOINT ["entrypoint.sh"]
 CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3"]
