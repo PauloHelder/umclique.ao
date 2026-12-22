@@ -14,6 +14,8 @@ services:
       DJANGO_SETTINGS_MODULE: config.settings.development
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-only-trocar-este-valor}
       DJANGO_DEBUG: "True"
+      RUN_DJANGO_SETUP: "true"
+      AUTO_MIGRATE: "true"
       DATABASE_URL: postgresql://umclique:umclique@db:5432/umclique
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/1
@@ -40,8 +42,13 @@ services:
     command: celery -A config worker -l info
     volumes:
       - ./backend:/app
-    environment: *app-env
+    environment:
+      <<: *app-env
+      RUN_DJANGO_SETUP: "false"
+      AUTO_MIGRATE: "false"
     depends_on:
+      web:
+        condition: service_healthy
       db:
         condition: service_healthy
       redis:
@@ -56,8 +63,15 @@ services:
     command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
     volumes:
       - ./backend:/app
-    environment: *app-env
+    environment:
+      <<: *app-env
+      RUN_DJANGO_SETUP: "false"
+      AUTO_MIGRATE: "false"
     depends_on:
+      web:
+        condition: service_healthy
+      db:
+        condition: service_healthy
       redis:
         condition: service_healthy
 

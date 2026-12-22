@@ -14,8 +14,10 @@ Este guia leva o repositório do zero até produção no Easypanel. Arquitectura
 > O `pgvector` **não é obrigatório**: os embeddings são guardados como JSON
 > (`apps/knowledge/models.py`), por isso o Postgres do Easypanel chega.
 
-O `entrypoint.sh` da imagem (ver `infrastructure/docker/Dockerfile`) executa no arranque:
-`migrate` → `collectstatic` → `seed_roles` + `seed_plans` → superadmin opcional → comando do serviço.
+O `entrypoint.sh` da imagem (ver `infrastructure/docker/Dockerfile`) executa a preparação
+de deploy apenas no `web`: `migrate` → `collectstatic` → `seed_roles` + `seed_plans` →
+bootstrap opcional do superadmin → comando do serviço. `worker` e `beat` arrancam sem
+repetir estas operações.
 
 **Frontend:** a imagem tem um estágio `assets` (Node) que corre `npm run build`
 (Tailwind + vendor) **antes** de o `collectstatic` gerar o manifesto — o CSS é compilado
@@ -76,18 +78,21 @@ Guarda tudo num cofre — **nunca commits**.
 Repetir para cada um: **+ Service → App**, **mesmo Source e Build** do `web`,
 **sem domínio e sem portas**.
 
-| Serviço | Deploy settings → **command override** | Environment |
+| Serviço | Deploy settings → **command override** | Variáveis de ambiente específicas |
 |---|---|---|
-| `worker` | `celery -A config worker -l info` | igual ao `web`, mas `AUTO_MIGRATE=false` |
-| `beat` | `celery -A config beat -l info --schedule /tmp/celerybeat-schedule` | igual ao `web`, mas `AUTO_MIGRATE=false` |
+| `worker` | `celery -A config worker -l info` | `RUN_DJANGO_SETUP=false`, `AUTO_MIGRATE=false`; não definir `DJANGO_SUPERUSER_*` |
+| `beat` | `celery -A config beat -l info --schedule /tmp/celerybeat-schedule` | `RUN_DJANGO_SETUP=false`, `AUTO_MIGRATE=false`; não definir `DJANGO_SUPERUSER_*` |
 
-`AUTO_MIGRATE=false` impede que worker/beat corram `migrate` em simultâneo com o `web`.
+`RUN_DJANGO_SETUP=false` impede worker/beat de correr migrations, `collectstatic`, seeds
+ou o bootstrap do superadmin. `AUTO_MIGRATE=false` é uma salvaguarda adicional. Mantém
+os comandos acima; **não é necessário alterar o command override**.
 
 Ordem de arranque: **db → redis → web → worker → beat**.
 
-## 5. Variáveis de ambiente (compartilhadas por web/worker/beat)
+## 5. Variáveis de ambiente
 
-Bloco para a tab **Environment** (`.env` syntax). Substituir os valores `<...>`:
+Configura os valores comuns nos três serviços (`web`, `worker`, `beat`). Substitui
+os valores `<...>`:
 
 ```dotenv
 # --- Obrigatórios (a app falha sem eles) -------------------------------------
@@ -99,12 +104,6 @@ PUBLIC_BASE_URL=https://app.seudominio.ao
 DATABASE_URL=postgresql://<user>:<password>@db:5432/<database>
 REDIS_URL=redis://:<password>@redis:6379/0
 CELERY_BROKER_URL=redis://:<password>@redis:6379/1
-
-# --- Primeiro arranque (entrypoint cria/activa o superadmin) -----------------
-DJANGO_SUPERUSER_EMAIL=admin@seudominio.ao
-DJANGO_SUPERUSER_PASSWORD=<password-forte>
-DJANGO_SUPERUSER_FULL_NAME=Superadmin
-AUTO_MIGRATE=true
 
 # --- Email SMTP (sem isto, convites e confirmações não são enviados) ---------
 EMAIL_HOST=smtp.seudominio.ao
@@ -118,6 +117,27 @@ DEFAULT_FROM_EMAIL=umclique <no-reply@seudominio.ao>
 WHATSAPP_ENCRYPTION_KEY=<chave Fernet>
 SENTRY_DSN=
 ```
+
+No serviço **web**, define também:
+
+```dotenv
+RUN_DJANGO_SETUP=true
+AUTO_MIGRATE=true
+DJANGO_SUPERUSER_EMAIL=admin@seudominio.ao
+DJANGO_SUPERUSER_PASSWORD=<password-forte>
+DJANGO_SUPERUSER_FULL_NAME=Superadmin
+```
+
+Nos serviços **worker** e **beat**, define:
+
+```dotenv
+RUN_DJANGO_SETUP=false
+AUTO_MIGRATE=false
+```
+
+Não copies `DJANGO_SUPERUSER_*` para worker/beat. Depois do primeiro arranque e de
+confirmar o acesso ao superadmin, remove essas três variáveis do `web` — são credenciais
+de bootstrap, não uma forma de gerir ou repor passwords.
 
 Notas:
 - `PUBLIC_BASE_URL` tem de começar por `https://` (falha em produção sem isso).
@@ -138,8 +158,9 @@ Invoke-WebRequest -Uri "https://app.seudominio.ao/auth/login/" -UseBasicParsing 
 
 - `degraded` → worker Celery ainda não respondeu (arranca o `worker`).
 - `down` → base de dados ou Redis; verifica `DATABASE_URL`/`REDIS_URL` e os logs.
-- Entrar com `DJANGO_SUPERUSER_EMAIL` / `DJANGO_SUPERUSER_PASSWORD` e abrir
-  **Plataforma → Utilizadores** para confirmar o superadmin.
+- No primeiro arranque, entrar com as credenciais de bootstrap e abrir
+  **Plataforma → Utilizadores**. A password de bootstrap só é aplicada a uma conta nova
+  ou sem password utilizável; não repõe uma password já definida nos arranques seguintes.
 
 ## 7. Webhooks (WhatsApp/Meta)
 

@@ -13,10 +13,11 @@ A imagem é **multi-stage**: o estágio `assets` (Node) corre `npm run build` (T
 vendor) a partir das templates, para que o CSS esteja compilado **antes** de o
 `collectstatic` do entrypoint gerar o manifesto WhiteNoise.
 
-O `infrastructure/docker/entrypoint.sh` executa no arranque de todos os serviços:
-`migrate` (desactivável com `AUTO_MIGRATE=false` — usado no worker/beat),
-`collectstatic`, `seed_roles`, `seed_plans` e criação opcional do superadmin
-(`DJANGO_SUPERUSER_EMAIL`/`DJANGO_SUPERUSER_PASSWORD`/`DJANGO_SUPERUSER_FULL_NAME`).
+O `infrastructure/docker/entrypoint.sh` faz a preparação de deploy no `web`:
+`migrate`, `collectstatic`, `seed_roles`, `seed_plans` e bootstrap opcional do superadmin.
+Define `RUN_DJANGO_SETUP=false` e `AUTO_MIGRATE=false` no `worker` e no `beat`; assim
+estes serviços não repetem a preparação nem correm migrations em paralelo.
+Os comandos `gunicorn`/`celery` não precisam de alterações.
 
 **Passo a passo completo:** [`infrastructure/easypanel/README.md`](../infrastructure/easypanel/README.md).
 
@@ -35,6 +36,10 @@ Definir no Easypanel (não commitar segredos):
 - `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN`, `META_ACCESS_TOKEN` (quando aplicável)
 - `SENTRY_DSN` (monitorização)
 - `EMAIL_*`, `S3_*`
+- `RUN_DJANGO_SETUP=true` e `AUTO_MIGRATE=true` no `web`
+- `RUN_DJANGO_SETUP=false` e `AUTO_MIGRATE=false` no `worker` e `beat`
+- `DJANGO_SUPERUSER_*` só temporariamente no `web`, para o primeiro bootstrap; remover
+  depois de confirmar o login
 
 ## Domínio + SSL
 - No Easypanel, associar domínio ao serviço `web`.

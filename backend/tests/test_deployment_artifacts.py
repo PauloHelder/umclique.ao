@@ -25,6 +25,8 @@ def test_entrypoint_and_dockerfile_prepare_o_arranque():
     assert "--ignore input.css" in script
     assert "seed_roles" in script
     assert "seed_plans" in script
+    assert "RUN_DJANGO_SETUP" in script
+    assert "bootstrap_platform_admin" in script
     assert 'AUTO_MIGRATE' in script
     assert 'exec "$@"' in script
 
@@ -35,6 +37,19 @@ def test_entrypoint_and_dockerfile_prepare_o_arranque():
     assert 'AS assets' in docker
     assert 'npm run build' in docker
     assert 'COPY --from=assets' in docker
+
+
+def test_worker_e_beat_nao_executam_setup_nem_migrations():
+    root = Path(__file__).resolve().parents[2]
+    compose = (root / "docker-compose.yml").read_text(encoding="utf-8")
+    easypanel = (root / "infrastructure" / "easypanel" / "README.md").read_text(
+        encoding="utf-8"
+    )
+
+    assert compose.count('RUN_DJANGO_SETUP: "false"') == 2
+    assert compose.count('AUTO_MIGRATE: "false"') == 2
+    assert easypanel.count("RUN_DJANGO_SETUP=false") >= 2
+    assert "não é necessário alterar o command override" in easypanel
 
 
 def test_collectstatic_de_producao_gera_o_manifesto():
