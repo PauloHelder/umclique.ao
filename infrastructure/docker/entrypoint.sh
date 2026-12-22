@@ -16,8 +16,10 @@ else
 fi
 
 # Estáticos: obrigatório em produção (WhiteNoise usa o manifesto com hash).
+# `--ignore`: `static/src/input.css` é FONTE do Tailwind (contém `@import "tailwindcss"`),
+# não um activo — recolhê-lo faz o post-processor do manifesto falhar em `MissingFileError`.
 echo "[entrypoint] collectstatic"
-python manage.py collectstatic --noinput
+python manage.py collectstatic --noinput --ignore input.css --ignore 'src/*'
 
 # Seeds idempotentes: papéis/permissões e planos de billing.
 echo "[entrypoint] seed_roles + seed_plans"

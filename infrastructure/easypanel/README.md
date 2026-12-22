@@ -17,6 +17,14 @@ Este guia leva o repositório do zero até produção no Easypanel. Arquitectura
 O `entrypoint.sh` da imagem (ver `infrastructure/docker/Dockerfile`) executa no arranque:
 `migrate` → `collectstatic` → `seed_roles` + `seed_plans` → superadmin opcional → comando do serviço.
 
+**Frontend:** a imagem tem um estágio `assets` (Node) que corre `npm run build`
+(Tailwind + vendor) **antes** de o `collectstatic` gerar o manifesto — o CSS é compilado
+a partir das templates actuais em cada build, não do ficheiro versionado.
+
+**Volumes:** monta **apenas** `/app/media`. **Nunca** montes um volume em
+`/app/staticfiles` — esconderia o manifesto gerado pelo `collectstatic` no arranque e o
+site ficaria sem CSS (503/404 em todos os estáticos).
+
 ---
 
 ## 0. Pré-requisitos

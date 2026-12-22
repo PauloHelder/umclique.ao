@@ -21,11 +21,64 @@ def test_entrypoint_and_dockerfile_prepare_o_arranque():
     script = entrypoint.read_text(encoding='utf-8')
     assert 'migrate' in script
     assert 'collectstatic' in script
-    assert 'seed_roles' in script
-    assert 'seed_plans' in script
+    # `static/src/input.css` é fonte do Tailwind e rebenta o manifesto WhiteNoise.
+    assert "--ignore input.css" in script
+    assert "seed_roles" in script
+    assert "seed_plans" in script
     assert 'AUTO_MIGRATE' in script
     assert 'exec "$@"' in script
 
     docker = dockerfile.read_text(encoding='utf-8')
     assert 'ENTRYPOINT ["entrypoint.sh"]' in docker
     assert 'entrypoint.sh' in docker
+    # O CSS tem de ser compilado a partir das templates ANTES do collectstatic.
+    assert 'AS assets' in docker
+    assert 'npm run build' in docker
+    assert 'COPY --from=assets' in docker
+
+
+def test_collectstatic_de_producao_gera_o_manifesto():
+    """Regressão: o collectstatic real (WhiteNoise Manifest) tem de passar.
+
+    Corre com `config.settings.production` de verdade — foi assim que se detectou
+    o `MissingFileError` do `@import "tailwindcss"` em `static/src/input.css`.
+    """
+    import json
+    import os
+    import subprocess
+    import sys
+
+    backend = Path(__file__).resolve().parents[2] / 'backend'
+    env = {
+        **os.environ,
+        'DJANGO_SETTINGS_MODULE': 'config.settings.production',
+        'DJANGO_SECRET_KEY': 'chave-de-teste-' + 'x' * 40,
+        'DJANGO_ALLOWED_HOSTS': 'example.com',
+        'DJANGO_CSRF_TRUSTED_ORIGINS': 'https://example.com',
+        'PUBLIC_BASE_URL': 'https://example.com',
+        'DATABASE_URL': 'postgresql://user:pass@localhost:5432/umclique',
+        'REDIS_URL': 'redis://localhost:6379/0',
+        'DJANGO_SECURE_SSL_REDIRECT': 'false',
+    }
+    result = subprocess.run(
+        [
+            sys.executable, 'manage.py', 'collectstatic', '--noinput',
+            '--ignore', 'input.css', '--ignore', 'src/*',
+        ],
+        check=False,
+        cwd=backend,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert result.returncode == 0, f'{result.stdout}\n{result.stderr}'
+
+    manifest = json.loads(
+        (backend / 'staticfiles' / 'staticfiles.json').read_text(encoding='utf-8')
+    )
+    paths = manifest['paths']
+    assert 'css/app.css' in paths, 'o CSS compilado tem de estar no manifesto'
+    assert not any(path.startswith('src/') for path in paths), (
+        'ficheiros fonte do Tailwind não podem entrar no manifesto'
+    )

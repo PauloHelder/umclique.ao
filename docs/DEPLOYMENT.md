@@ -9,6 +9,10 @@ Serviços (mesma imagem Docker, comandos diferentes):
 - **redis**: Redis 7
 
 Imagem: build a partir de `infrastructure/docker/Dockerfile` (contexto raiz do repo).
+A imagem é **multi-stage**: o estágio `assets` (Node) corre `npm run build` (Tailwind +
+vendor) a partir das templates, para que o CSS esteja compilado **antes** de o
+`collectstatic` do entrypoint gerar o manifesto WhiteNoise.
+
 O `infrastructure/docker/entrypoint.sh` executa no arranque de todos os serviços:
 `migrate` (desactivável com `AUTO_MIGRATE=false` — usado no worker/beat),
 `collectstatic`, `seed_roles`, `seed_plans` e criação opcional do superadmin
@@ -36,6 +40,13 @@ Definir no Easypanel (não commitar segredos):
 - No Easypanel, associar domínio ao serviço `web`.
 - Activar SSL/Let's Encrypt no domínio.
 - Forçar HTTPS (DJANGO/Proxy).
+
+## Estáticos (cuidado obrigatório)
+- Não montar volumes em `/app/staticfiles`: o manifesto é gerado pelo `collectstatic`
+  no arranque e um volume escondê-lo-ia (site sem CSS).
+- Volume permitido: `/app/media` (uploads).
+- `static/src/input.css` é **fonte** do Tailwind e é excluído do `collectstatic`
+  (`--ignore input.css --ignore 'src/*'`), senão o manifesto falha com `MissingFileError`.
 
 ## Webhooks
 - Endpoint Meta: `https://<dominio>/webhooks/meta/whatsapp/`
