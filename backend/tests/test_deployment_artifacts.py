@@ -21,8 +21,8 @@ def test_entrypoint_and_dockerfile_prepare_o_arranque():
     script = entrypoint.read_text(encoding='utf-8')
     assert 'migrate' in script
     assert 'collectstatic' in script
-    # `static/src/input.css` é fonte do Tailwind e rebenta o manifesto WhiteNoise.
-    assert "--ignore input.css" in script
+    assert "collectstatic --noinput" in script
+    assert "--ignore input.css" not in script
     assert "seed_roles" in script
     assert "seed_plans" in script
     assert "RUN_DJANGO_SETUP" in script
@@ -55,8 +55,8 @@ def test_worker_e_beat_nao_executam_setup_nem_migrations():
 def test_collectstatic_de_producao_gera_o_manifesto():
     """Regressão: o collectstatic real (WhiteNoise Manifest) tem de passar.
 
-    Corre com `config.settings.production` de verdade — foi assim que se detectou
-    o `MissingFileError` do `@import "tailwindcss"` em `static/src/input.css`.
+    Corre com `config.settings.production` de verdade e sem padrões de ignore:
+    a fonte Tailwind fica fora de `STATICFILES_DIRS`.
     """
     import json
     import os
@@ -64,6 +64,11 @@ def test_collectstatic_de_producao_gera_o_manifesto():
     import sys
 
     backend = Path(__file__).resolve().parents[2] / 'backend'
+    tailwind_source = backend / 'frontend' / 'src' / 'input.css'
+    assert tailwind_source.exists()
+    assert not (backend / 'static' / 'src' / 'input.css').exists()
+    assert '@import "tailwindcss";' in tailwind_source.read_text(encoding='utf-8')
+
     env = {
         **os.environ,
         'DJANGO_SETTINGS_MODULE': 'config.settings.production',
@@ -78,7 +83,6 @@ def test_collectstatic_de_producao_gera_o_manifesto():
     result = subprocess.run(
         [
             sys.executable, 'manage.py', 'collectstatic', '--noinput',
-            '--ignore', 'input.css', '--ignore', 'src/*',
         ],
         check=False,
         cwd=backend,
@@ -95,5 +99,9 @@ def test_collectstatic_de_producao_gera_o_manifesto():
     paths = manifest['paths']
     assert 'css/app.css' in paths, 'o CSS compilado tem de estar no manifesto'
     assert not any(path.startswith('src/') for path in paths), (
-        'ficheiros fonte do Tailwind não podem entrar no manifesto'
+        'ficheiros fonte não podem entrar no manifesto'
     )
+    compiled_css = (backend / 'staticfiles' / paths['css/app.css']).read_text(
+        encoding='utf-8'
+    )
+    assert '@import "tailwindcss"' not in compiled_css

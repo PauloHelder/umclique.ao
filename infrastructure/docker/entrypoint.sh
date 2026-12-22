@@ -19,10 +19,9 @@ if [ "${RUN_DJANGO_SETUP:-true}" = "true" ]; then
   fi
 
   # Estáticos: obrigatório em produção (WhiteNoise usa o manifesto com hash).
-  # `--ignore`: `static/src/input.css` é FONTE do Tailwind (contém `@import "tailwindcss"`),
-  # não um activo — recolhê-lo faz o post-processor do manifesto falhar em `MissingFileError`.
+  # A fonte Tailwind fica fora de STATICFILES_DIRS; aqui só se recolhem activos compilados.
   echo "[entrypoint] collectstatic"
-  python manage.py collectstatic --noinput --ignore input.css --ignore 'src/*'
+  python manage.py collectstatic --noinput
 
   # Seeds idempotentes: papéis/permissões e planos de billing.
   echo "[entrypoint] seed_roles + seed_plans"

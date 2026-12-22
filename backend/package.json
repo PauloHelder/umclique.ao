@@ -4,7 +4,7 @@
   "description": "Assets da interface: Tailwind CSS, HTMX, Alpine.js, Lucide e Inter. O resultado (static/) é versionado e a imagem Docker recompila-o no build (estágio `assets`); o deploy não precisa de Node na máquina.",
   "scripts": {
     "build:vendor": "node scripts/copy-vendor.mjs",
-    "build:css": "tailwindcss -i ./static/src/input.css -o ./static/css/app.css --minify",
+    "build:css": "tailwindcss -i ./frontend/src/input.css -o ./static/css/app.css --minify",
     "build": "npm run build:vendor && npm run build:css"
   },
   "devDependencies": {

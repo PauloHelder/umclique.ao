@@ -50,8 +50,8 @@ Definir no Easypanel (não commitar segredos):
 - Não montar volumes em `/app/staticfiles`: o manifesto é gerado pelo `collectstatic`
   no arranque e um volume escondê-lo-ia (site sem CSS).
 - Volume permitido: `/app/media` (uploads).
-- `static/src/input.css` é **fonte** do Tailwind e é excluído do `collectstatic`
-  (`--ignore input.css --ignore 'src/*'`), senão o manifesto falha com `MissingFileError`.
+- A fonte Tailwind está em `backend/frontend/src/input.css`, fora de `STATICFILES_DIRS`;
+  o Docker compila-a em `backend/static/css/app.css` antes do `collectstatic`.
 
 ## Webhooks
 - Endpoint Meta: `https://<dominio>/webhooks/meta/whatsapp/`

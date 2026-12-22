@@ -21,7 +21,9 @@ repetir estas operações.
 
 **Frontend:** a imagem tem um estágio `assets` (Node) que corre `npm run build`
 (Tailwind + vendor) **antes** de o `collectstatic` gerar o manifesto — o CSS é compilado
-a partir das templates actuais em cada build, não do ficheiro versionado.
+a partir de `backend/frontend/src/input.css` e das templates actuais em cada build.
+A fonte com `@import "tailwindcss"` está fora de `backend/static/`, por isso o
+`collectstatic` só vê os assets prontos.
 
 **Volumes:** monta **apenas** `/app/media`. **Nunca** montes um volume em
 `/app/staticfiles` — esconderia o manifesto gerado pelo `collectstatic` no arranque e o
