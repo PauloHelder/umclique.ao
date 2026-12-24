@@ -62,6 +62,44 @@ def test_menu_organizacao_no_topbar_e_fora_da_sidebar(client, workspace):
     assert reverse("inbox:conversation_list") in sidebar_html
 
 
+def test_inbox_x_data_alpine_sem_aspas_que_quebram_o_atributo(client, workspace):
+    """Regressão: `\\"` dentro de `x-data` truncava o atributo HTML e rebentava o Alpine.
+
+    O painel de contexto deixava de abrir/fechar e a consola mostrava erro de sintaxe.
+    """
+    from html.parser import HTMLParser
+
+    from tests.test_inbox import make_channel, make_conversation
+
+    channel = make_channel(workspace)
+    _, conversation = make_conversation(workspace, channel=channel)
+    open_session(client, workspace.owner, workspace)
+
+    response = client.get(
+        reverse("inbox:conversation_detail", args=[conversation.public_id])
+    )
+    html = response.content.decode()
+    assert response.status_code == 200
+    assert '\\"' not in html, "não pode haver aspas escapadas dentro de atributos HTML"
+
+    class XDataCollector(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.x_data = ""
+
+        def handle_starttag(self, tag, attrs):
+            for key, value in attrs:
+                if key == "x-data" and value and "trapFocus" in value:
+                    self.x_data = value
+
+    collector = XDataCollector()
+    collector.feed(html)
+    assert collector.x_data, "atributo x-data completo não encontrado (estava truncado?)"
+    assert "contextOpen" in collector.x_data
+    assert "trapFocus" in collector.x_data
+    assert collector.x_data.rstrip().endswith("}")
+
+
 def test_inbox_com_visual_tipo_whatsapp(client, workspace):
     """Lista de conversas e conversa com avatares, online, bolhas e ticks de entrega."""
     from tests.test_inbox import add_message, make_channel, make_conversation
