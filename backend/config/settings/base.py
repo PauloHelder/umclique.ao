@@ -185,6 +185,15 @@ OPENAI_BASE_URL = env("OPENAI_BASE_URL", default="")
 OLLAMA_BASE_URL = env("OLLAMA_BASE_URL", default="")
 AI_PROVIDER_SIMULATE = env.bool("AI_PROVIDER_SIMULATE", default=False)
 AI_HTTP_TIMEOUT = env.int("AI_HTTP_TIMEOUT", default=30)
+# Google Calendar (OAuth 2.0). Em producao definir credenciais reais e
+# GOOGLE_CALENDAR_SIMULATE=False; testes usam o adaptador simulado.
+GOOGLE_OAUTH_CLIENT_ID = env("GOOGLE_OAUTH_CLIENT_ID", default="")
+GOOGLE_OAUTH_CLIENT_SECRET = env("GOOGLE_OAUTH_CLIENT_SECRET", default="")
+GOOGLE_OAUTH_REDIRECT_URI = env("GOOGLE_OAUTH_REDIRECT_URI", default="")
+GOOGLE_CALENDAR_SIMULATE = env.bool(
+    "GOOGLE_CALENDAR_SIMULATE", default=AI_PROVIDER_SIMULATE
+)
+GOOGLE_CALENDAR_HTTP_TIMEOUT = env.int("GOOGLE_CALENDAR_HTTP_TIMEOUT", default=20)
 # Meta WhatsApp Cloud API
 META_APP_SECRET = env("META_APP_SECRET", default="")
 META_WEBHOOK_VERIFY_TOKEN = env("META_WEBHOOK_VERIFY_TOKEN", default="")

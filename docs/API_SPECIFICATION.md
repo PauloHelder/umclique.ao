@@ -151,6 +151,29 @@ uma implementação e testes de Channels.
 
 ---
 
+### 3.x Endpoints do Sprint (WhatsApp/IA/Agenda/Google/Omnichat)
+
+HTMX internos (sessão + permissão; ver `PERMISSIONS_MATRIX.md`):
+
+| Método | Caminho | Descrição |
+|---|---|---|
+| GET | `/whatsapp/channels/<uuid>/` | Detalhe do canal (credenciais mascaradas, webhook, erros, agente) |
+| POST | `/whatsapp/channels/<uuid>/agent/` | Associa/remove agente e alterna auto-atendimento |
+| GET | `/knowledge/agents/<uuid>/` | Detalhe do agente (identidade, ferramentas, limites, execuções, pré-visualização) |
+| GET | `/inbox/<uuid>/context/?tab=contacto\|historico\|marcacoes\|agente` | Fragmento lazy do painel de contexto Omnichat |
+| POST | `/inbox/<uuid>/ai/resume/` | Reautoriza a IA após handoff (remove pausa e atribuição) |
+| GET | `/appointments/google/` | Definições Google Calendar (ligação, calendários, associações) |
+| GET | `/appointments/google/connect/` | Inicia OAuth 2.0 (redirect com `state` anti-CSRF) |
+| GET | `/appointments/google/callback/` | Callback OAuth; guarda tokens cifrados no tenant |
+| POST | `/appointments/google/disconnect/` | Desliga, revoga e remove credenciais |
+| POST | `/appointments/google/test/` | Testa a ligação (actualiza último sucesso/erro) |
+| POST | `/appointments/google/calendars/associate/` | Associa calendário (só `owner`/`writer`) a profissional |
+| POST | `/appointments/google/calendars/<id>/remove/` | Remove associação explícita |
+| POST | `/appointments/<uuid>/sync/retry/` | Retry único autorizado da sincronização falhada |
+
+Contratos: credenciais Google nunca devolvidas em HTML; erros apresentados são
+seguros (sem tokens); o fragmento de contexto só devolve dados do tenant activo.
+
 ## 4. API REST (`/api/v1/`)
 
 ### 4.1 Auth & organizações
@@ -214,10 +237,19 @@ REST para esses recursos nesta versão.
 | GET | `/analytics/overview/`, `/analytics/attendance/`, `/analytics/commercial/`, `/analytics/marketing/` (`from`, `to`) |
 | GET | `/analytics/export/?report=overview|attendance|commercial|marketing&from=&to=` (CSV) |
 
+Agentes aceitam `chat_provider` (`openai`, `gemini`, `anthropic`, `openrouter`,
+`openai_compatible`, `ollama`), `chat_model`, `chat_base_url`, `chat_api_key` e
+`channel_id`. A chave é cifrada por agente/organização e nunca devolvida nas respostas.
+Um agente activo associado a um canal responde a mensagens inbound por Celery; não responde
+se a conversa estiver atribuída a uma pessoa. É permitido um agente activo por canal.
+Para consultar documentos, cada organização configura embeddings em
+`/knowledge/embeddings/` (OpenAI, Gemini, OpenAI-compatible ou Ollama); Anthropic não tem
+embeddings nativos. Após mudar o modelo de embeddings, reindexar os documentos.
+
 Ficheiros de conhecimento aceites: PDF, DOCX e TXT, até `KNOWLEDGE_MAX_UPLOAD_BYTES`
 (10 MiB por omissão). A leitura de URL externa é deliberadamente desactivada para evitar
 SSRF; para `source_type=url`, fornecer `source_url` e texto extraído. Em testes, o LLM é
-simulado; em produção é usado o provider configurado (OpenAI, OpenAI-compatible ou Ollama).
+simulado; em produção são usados os providers configurados no agente e na organização.
 Campanhas exigem consentimento explícito por canal. Sem provider/canal configurado, o envio
 falha; o sucesso simulado está activo apenas nas settings de teste.
 

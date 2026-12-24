@@ -2,172 +2,178 @@
 {% load ui_tags %}
 {% block title %}{{ contact.full_name }} — Inbox — umclique{% endblock %}
 {% block content %}
-  <div class="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)_290px]">
-    <aside class="flex min-h-[45vh] flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-card xl:h-[calc(100vh-11rem)]" aria-label="Lista de conversas">
-      <div class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <a href="{% url 'inbox:conversation_list' %}" class="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline">{% icon "arrow-left" "size-4" %} Inbox</a>
-        <span class="text-xs text-muted tabular-nums">{{ page_obj.paginator.count }}</span>
-      </div>
-      <div id="inbox-conversation-list" class="flex-1 overflow-y-auto" hx-get="{% url 'inbox:conversation_list_panel' %}{% if panel_query %}?{{ panel_query }}{% endif %}" hx-trigger="every {{ poll_interval_ms }}ms" hx-swap="innerHTML">
-        {% include "inbox/_conversation_list.html" %}
-      </div>
-    </aside>
-
-    <section class="flex min-h-[65vh] flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-card xl:h-[calc(100vh-11rem)]" aria-labelledby="titulo-conversa">
-      <header class="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <h1 id="titulo-conversa" class="truncate text-lg font-semibold text-ink">{{ contact.full_name }}</h1>
-            {% include "components/data_display/status_badge.html" with label=conversation.get_status_display variant=conversation.status_variant %}
+  <div
+    class="relative"
+    x-data="{
+      contextOpen: false,
+      activeTab: 'contacto',
+      savedChatScroll: 0,
+      savedPageScroll: 0,
+      lastFocused: null,
+      openContext(tab) {
+        this.savedChatScroll = document.getElementById('conversation-scroll')?.scrollTop || 0;
+        this.savedPageScroll = window.scrollY || 0;
+        this.lastFocused = document.activeElement;
+        if (tab) this.activeTab = tab;
+        this.contextOpen = true;
+        document.body.classList.add('overflow-hidden');
+        this.$nextTick(() => { this.$refs.contextClose?.focus(); });
+      },
+      closeContext() {
+        this.contextOpen = false;
+        document.body.classList.remove('overflow-hidden');
+        this.$nextTick(() => {
+          const chat = document.getElementById('conversation-scroll');
+          if (chat) chat.scrollTop = this.savedChatScroll;
+          window.scrollTo(0, this.savedPageScroll);
+          if (this.lastFocused && typeof this.lastFocused.focus === 'function') this.lastFocused.focus();
+        });
+      },
+      selectTab(tab) { this.activeTab = tab; },
+      focusables() {
+        if (!this.$refs.contextPanel) return [];
+        return Array.from(this.$refs.contextPanel.querySelectorAll('a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex=\"-1\"])')).filter((el) => el.offsetParent !== null);
+      },
+      trapFocus(event) {
+        if (event.key !== 'Tab') return;
+        const items = this.focusables();
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
+    }"
+    @keydown.escape.window="if (contextOpen) { closeContext() }"
+  >
+    <div class="grid gap-3 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)]">
+      <aside class="hidden min-h-[45vh] flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-card lg:flex lg:h-[calc(100vh-10rem)]" aria-label="Lista de conversas">
+        <div class="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5">
+          <div class="min-w-0">
+            <a href="{% url 'inbox:conversation_list' %}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline">{% icon "arrow-left" "size-3.5" %} Inbox</a>
+            <h2 class="mt-0.5 text-sm font-semibold text-ink">Lista de conversas</h2>
           </div>
-          <p class="mt-0.5 truncate text-xs text-muted">{{ contact.phone|default:"Sem telefone" }} · {{ conversation.channel.name }} · {% if conversation.assigned_to %}{{ conversation.assigned_to.full_name|default:conversation.assigned_to.email }}{% else %}Sem responsável{% endif %}</p>
+          <span class="text-xs text-muted tabular-nums" title="Conversas nesta lista">{{ page_obj.paginator.count }}</span>
         </div>
-        <p class="text-[11px] text-muted">Actualização automática a cada {{ poll_interval_ms }} ms</p>
-      </header>
+        <div id="inbox-conversation-list" class="flex-1 overflow-y-auto" hx-get="{% url 'inbox:conversation_list_panel' %}{% if panel_query %}?{{ panel_query }}{% endif %}" hx-trigger="every {{ poll_interval_ms }}ms" hx-swap="innerHTML">
+          {% include "inbox/_conversation_list.html" %}
+        </div>
+      </aside>
 
-      <div class="flex-1 overflow-y-auto p-4">
-        {% include "inbox/_messages.html" %}
-      </div>
-
-      {% if can_reply %}
-        {% if is_active_status %}
-          <form method="post" action="{% url 'inbox:conversation_send' conversation.public_id %}" class="border-t border-border p-4">
-            {% csrf_token %}
-            <label for="{{ reply_form.body.id_for_label }}" class="sr-only">Mensagem</label>
-            {{ reply_form.body }}
-            <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
-              <p class="text-xs text-muted">Enviada pelo canal {{ conversation.channel.name }}.</p>
-              {% include "components/buttons/button.html" with label="Enviar" %}
+      <section class="flex min-h-[70vh] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-card lg:h-[calc(100vh-10rem)]" aria-labelledby="titulo-conversa">
+        <header class="flex flex-wrap items-start justify-between gap-2 border-b border-border px-3 py-2.5 sm:px-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <a href="{% url 'inbox:conversation_list' %}" class="text-xs font-medium text-primary hover:underline lg:hidden">← Conversas</a>
+              <h1 id="titulo-conversa" class="truncate text-base font-semibold text-ink">{{ contact.full_name }}</h1>
+              {% include "components/data_display/status_badge.html" with label=conversation.get_status_display variant=conversation.status_variant %}
+              {% if conversation.ai_paused %}{% include "components/data_display/status_badge.html" with label="IA pausada" variant="warning" %}{% endif %}
             </div>
-          </form>
-        {% else %}
-          <div class="border-t border-border p-4 text-sm text-muted">A conversa está {{ conversation.get_status_display|lower }}. Reabre-a para voltar a responder.</div>
-        {% endif %}
-      {% else %}
-        <div class="border-t border-border p-4 text-sm text-muted">Modo de leitura — sem permissão para responder.</div>
-      {% endif %}
-    </section>
-
-    <aside class="space-y-4 overflow-y-auto xl:h-[calc(100vh-11rem)]" aria-label="Informação da conversa">
-      <section class="rounded-xl border border-border bg-surface p-4 shadow-card" aria-labelledby="cartao-contacto">
-        <div class="flex items-center justify-between gap-2">
-          <h2 id="cartao-contacto" class="text-card-title font-semibold text-ink">Contacto</h2>
-          <a href="{% url 'crm:contact_detail' contact.public_id %}" class="text-xs font-medium text-primary hover:underline">Abrir ficha</a>
-        </div>
-        <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-sm">
-          <dt class="text-muted">Telefone</dt>
-          <dd class="break-words text-ink">{{ contact.phone|default:"—" }}</dd>
-          <dt class="text-muted">Email</dt>
-          <dd class="break-words text-ink">{{ contact.email|default:"—" }}</dd>
-          <dt class="text-muted">Empresa</dt>
-          <dd class="break-words text-ink">{{ contact.company|default:"—" }}</dd>
-          <dt class="text-muted">Origem</dt>
-          <dd class="text-ink">{{ contact.get_source_display }}</dd>
-          <dt class="text-muted">Estado</dt>
-          <dd>{% include "components/data_display/status_badge.html" with label=contact.get_status_display variant=contact.status_variant %}</dd>
-          <dt class="text-muted">Responsável</dt>
-          <dd class="break-words text-ink">{{ contact.owner|default:"Sem responsável" }}</dd>
-        </dl>
-        {% if contact.tags.all %}
-          <div class="mt-3 flex flex-wrap gap-1">
-            {% for tag in contact.tags.all %}
-              <span class="inline-flex items-center gap-1 rounded-full bg-neutral-bg px-2 py-0.5 text-[11px] font-medium text-ink"><span class="size-1.5 rounded-full" style="background-color: {{ tag.color }}"></span>{{ tag.name }}</span>
-            {% endfor %}
-          </div>
-        {% endif %}
-      </section>
-
-      {% if status_actions %}
-        <section class="rounded-xl border border-border bg-surface p-4 shadow-card" aria-labelledby="cartao-estado">
-          <h2 id="cartao-estado" class="text-card-title font-semibold text-ink">Estado da conversa</h2>
-          <div class="mt-3 flex flex-wrap gap-2">
-            {% for action in status_actions %}
-              <form method="post" action="{% url action.endpoint conversation.public_id %}">
-                {% csrf_token %}
-                <input type="hidden" name="status" value="{{ action.target }}">
-                {% include "components/buttons/button.html" with label=action.label variant=action.variant %}
-              </form>
-            {% endfor %}
-          </div>
-          <p class="mt-2 text-xs text-muted">Aberta em {{ conversation.opened_at|date:"d/m/Y H:i" }}{% if conversation.first_response_at %} · 1ª resposta {{ conversation.first_response_at|date:"d/m/Y H:i" }}{% endif %}</p>
-        </section>
-      {% endif %}
-
-      <section class="rounded-xl border border-border bg-surface p-4 shadow-card" aria-labelledby="cartao-atribuicao">
-        <h2 id="cartao-atribuicao" class="text-card-title font-semibold text-ink">Atribuição e transferência</h2>
-        <p class="mt-2 text-sm text-muted">Responsável actual: <span class="font-medium text-ink">{% if conversation.assigned_to %}{{ conversation.assigned_to.full_name|default:conversation.assigned_to.email }}{% else %}Sem responsável{% endif %}</span></p>
-        {% if can_assign %}
-          <form method="post" action="{% url 'inbox:conversation_assign' conversation.public_id %}" class="mt-3 space-y-2">
-            {% csrf_token %}
-            {% include "components/forms/field.html" with field=assign_form.assigned_to %}
-            {% include "components/buttons/button.html" with label="Atribuir" variant="secondary" %}
-          </form>
-        {% endif %}
-        {% if can_transfer %}
-          <form method="post" action="{% url 'inbox:conversation_transfer' conversation.public_id %}" class="mt-3 space-y-2 border-t border-border pt-3">
-            {% csrf_token %}
-            {% include "components/forms/field.html" with field=transfer_form.to_user %}
-            {% include "components/buttons/button.html" with label="Transferir" variant="secondary" %}
-          </form>
-        {% endif %}
-        {% if assignments %}
-          <div class="mt-4 border-t border-border pt-3">
-            <h3 class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{% icon "history" "size-3.5" %} Histórico de atribuições</h3>
-            <ol class="mt-2 space-y-2">
-              {% for assignment in assignments %}
-                <li class="text-xs text-muted">
-                  <span class="font-medium text-ink">{{ assignment.get_action_display }}</span>
-                  {% if assignment.from_user %}de {{ assignment.from_user.full_name|default:assignment.from_user.email }}{% endif %}
-                  {% if assignment.to_user %}para {{ assignment.to_user.full_name|default:assignment.to_user.email }}{% endif %}
-                  · {{ assignment.created_at|date:"d/m/Y H:i" }}{% if assignment.actor %} · por {{ assignment.actor.full_name|default:assignment.actor.email }}{% endif %}
-                </li>
-              {% endfor %}
-            </ol>
-          </div>
-        {% endif %}
-      </section>
-
-      <section class="rounded-xl border border-border bg-surface p-4 shadow-card" aria-labelledby="cartao-etiquetas">
-        <div class="flex items-center justify-between gap-2">
-          <h2 id="cartao-etiquetas" class="text-card-title font-semibold text-ink">Etiquetas</h2>
-          <a href="{% url 'crm:tag_list' %}" class="text-xs font-medium text-primary hover:underline">Gerir</a>
-        </div>
-        {% if conversation.labels.all %}
-          <div class="mt-2 flex flex-wrap gap-1">
-            {% for link in conversation.labels.all %}
-              <span class="inline-flex items-center gap-1 rounded-full bg-neutral-bg px-2 py-0.5 text-[11px] font-medium text-ink"><span class="size-1.5 rounded-full" style="background-color: {{ link.tag.color }}"></span>{{ link.tag.name }}</span>
-            {% endfor %}
-          </div>
-        {% endif %}
-        {% if can_labels %}
-          <form method="post" action="{% url 'inbox:conversation_labels' conversation.public_id %}" class="mt-3 space-y-2">
-            {% csrf_token %}
-            {% if labels_form.tags.field.queryset.exists %}
-              <div class="space-y-1.5">
-                {% for checkbox in labels_form.tags %}
-                  <label class="flex items-center gap-2 text-sm text-ink">{{ checkbox.tag }}<span>{{ checkbox.choice_label }}</span></label>
+            <p class="mt-0.5 truncate text-[11px] text-muted">{{ contact.phone|default:"Sem telefone" }} · {{ conversation.channel.name }} · {% if conversation.assigned_to %}{{ conversation.assigned_to.full_name|default:conversation.assigned_to.email }}{% else %}Sem responsável{% endif %}</p>
+            {% if conversation.labels.all %}
+              <div class="mt-1 flex flex-wrap gap-1">
+                {% for link in conversation.labels.all %}
+                  <span class="inline-flex items-center gap-1 rounded-full bg-neutral-bg px-1.5 py-0.5 text-[10px] font-medium text-ink"><span class="size-1.5 rounded-full" style="background-color: {{ link.tag.color }}"></span>{{ link.tag.name }}</span>
                 {% endfor %}
               </div>
-              {% include "components/buttons/button.html" with label="Guardar etiquetas" variant="secondary" %}
-            {% else %}
-              <p class="text-xs text-muted">Ainda não existem etiquetas criadas.</p>
             {% endif %}
-          </form>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
+            <p class="hidden text-[11px] text-muted sm:block">Actualização automática a cada {{ poll_interval_ms }} ms</p>
+            <button
+              type="button"
+              id="inbox-open-context"
+              class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-accent-light focus:outline-none focus:ring-2 focus:ring-primary"
+              @click="openContext('contacto')"
+              hx-get="{% url 'inbox:conversation_context' conversation.public_id %}?tab=contacto"
+              hx-target="#inbox-context-content"
+              hx-swap="innerHTML"
+              aria-controls="inbox-context-panel"
+              :aria-expanded="contextOpen ? 'true' : 'false'"
+            >{% icon "contact" "size-3.5" %} Contexto</button>
+          </div>
+        </header>
+
+        <div id="conversation-scroll" class="flex-1 overflow-y-auto bg-background/30 p-3 sm:p-4">
+          {% include "inbox/_messages.html" %}
+        </div>
+
+        {% if can_reply %}
+          {% if is_active_status %}
+            <form method="post" action="{% url 'inbox:conversation_send' conversation.public_id %}" class="border-t border-border bg-surface p-3">
+              {% csrf_token %}
+              <label for="{{ reply_form.body.id_for_label }}" class="sr-only">Mensagem</label>
+              {{ reply_form.body }}
+              <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <p class="text-[11px] text-muted">Enviada pelo canal {{ conversation.channel.name }}.</p>
+                {% include "components/buttons/button.html" with label="Enviar" %}
+              </div>
+            </form>
+          {% else %}
+            <div class="border-t border-border p-3 text-sm text-muted">A conversa está {{ conversation.get_status_display|lower }}. Reabre-a para voltar a responder.</div>
+          {% endif %}
+        {% else %}
+          <div class="border-t border-border p-3 text-sm text-muted">Modo de leitura — sem permissão para responder.</div>
         {% endif %}
       </section>
+    </div>
 
-      {% if can_notes %}
-        <section class="rounded-xl border border-border bg-surface p-4 shadow-card" aria-labelledby="cartao-nota">
-          <h2 id="cartao-nota" class="text-card-title font-semibold text-ink">Nota interna</h2>
-          <form method="post" action="{% url 'inbox:conversation_note' conversation.public_id %}" class="mt-3 space-y-2">
-            {% csrf_token %}
-            <label for="{{ note_form.body.id_for_label }}" class="sr-only">Nota interna</label>
-            {{ note_form.body }}
-            {% include "components/buttons/button.html" with label="Adicionar nota" variant="secondary" %}
-          </form>
-          <p class="mt-2 text-xs text-muted">Visível apenas à equipa; nunca é enviada ao contacto.</p>
-        </section>
-      {% endif %}
-    </aside>
+    <div x-show="contextOpen" x-cloak class="fixed inset-0 z-50" @click.self="closeContext()">
+      <div class="absolute inset-0 bg-ink/40" aria-hidden="true" @click="closeContext()"></div>
+      <aside
+        id="inbox-context-panel"
+        x-ref="contextPanel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="inbox-context-title"
+        class="absolute inset-y-0 right-0 flex w-[400px] max-w-[92vw] flex-col border-l border-border bg-surface shadow-modal"
+        @keydown="trapFocus($event)"
+      >
+        <div class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+          <div>
+            <h2 id="inbox-context-title" class="text-sm font-semibold text-ink">Contexto da conversa</h2>
+            <p class="text-[11px] text-muted">{{ contact.full_name }} · {{ conversation.channel.name }}</p>
+          </div>
+          <button
+            type="button"
+            x-ref="contextClose"
+            @click="closeContext()"
+            class="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-surface text-muted hover:bg-background/60 hover:text-ink focus:outline-none focus:ring-2 focus:ring-primary"
+            aria-label="Fechar painel de contexto"
+          >{% icon "x" "size-4" %}</button>
+        </div>
+
+        <div role="tablist" aria-label="Secções de contexto" class="flex shrink-0 flex-wrap items-center gap-1 border-b border-border px-3 py-2">
+          {% for tab in context_tabs %}
+            <button
+              type="button"
+              role="tab"
+              class="rounded-lg px-2.5 py-1.5 text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-primary"
+              :class="activeTab === '{{ tab.key }}' ? 'bg-accent-light text-primary' : 'text-muted hover:text-ink'"
+              :aria-selected="activeTab === '{{ tab.key }}' ? 'true' : 'false'"
+              aria-controls="inbox-context-content"
+              @click="selectTab('{{ tab.key }}')"
+              hx-get="{% url 'inbox:conversation_context' conversation.public_id %}?tab={{ tab.key }}"
+              hx-target="#inbox-context-content"
+              hx-swap="innerHTML"
+              hx-indicator="#inbox-context-loading"
+            >{{ tab.label }}</button>
+          {% endfor %}
+          <span id="inbox-context-loading" class="htmx-indicator ml-auto text-[11px] text-muted" aria-live="polite">A carregar…</span>
+        </div>
+
+        <div id="inbox-context-content" class="flex-1 overflow-y-auto p-4 text-sm" role="tabpanel" aria-live="polite">
+          <div x-show="activeTab === 'contacto'">
+            {% include "inbox/_context_contacto.html" %}
+          </div>
+          <div x-show="activeTab === 'historico'" x-cloak>
+            {% include "inbox/_context_historico.html" %}
+          </div>
+          <div x-show="activeTab === 'agente'" x-cloak>
+            {% include "inbox/_context_agente.html" %}
+          </div>
+        </div>
+      </aside>
+    </div>
   </div>
 {% endblock %}

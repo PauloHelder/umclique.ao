@@ -38,8 +38,8 @@
             <dd class="text-xs text-muted">{{ appointment.duration_minutes }} min</dd>
           </div>
           <div>
-            <dt class="text-xs uppercase tracking-wide text-muted">Criada por</dt>
-            <dd class="mt-1 text-ink">{% if appointment.created_by %}{{ appointment.created_by }}{% else %}Sistema / cliente{% endif %}</dd>
+            <dt class="text-xs uppercase tracking-wide text-muted">Origem</dt>
+            <dd class="mt-1 text-ink">{{ appointment.get_origin_display }}</dd>
             <dd class="text-xs text-muted">{{ appointment.created_at|date:"d/m/Y H:i" }}</dd>
           </div>
           <div>
@@ -58,6 +58,66 @@
               <p class="mt-1 text-ink">{{ appointment.cancelled_reason }}</p>
             </div>
           {% endif %}
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="cartao-google">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 id="cartao-google" class="text-card-title font-semibold text-ink">Google Calendar</h2>
+            <p class="mt-1 text-xs text-muted">O UmClique é a fonte de verdade; o evento Google é sincronizado nos calendários explicitamente associados ao profissional.</p>
+          </div>
+          {% if appointment.sync_status == "synced" %}
+            {% include "components/data_display/status_badge.html" with label="Sincronizada" variant="success" %}
+          {% elif appointment.sync_status == "failed" %}
+            {% include "components/data_display/status_badge.html" with label="Falha na sincronização" variant="danger" %}
+          {% elif appointment.sync_status == "pending" %}
+            {% include "components/data_display/status_badge.html" with label="Sincronização pendente" variant="warning" %}
+          {% else %}
+            {% include "components/data_display/status_badge.html" with label="Sem Google Calendar" variant="neutral" %}
+          {% endif %}
+        </div>
+        <dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Evento Google</dt>
+            <dd class="mt-1 break-all font-mono text-xs text-ink">{{ appointment.google_event_id|default:"—" }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Tentativas</dt>
+            <dd class="mt-1 text-ink tabular-nums">{{ appointment.sync_attempts }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Último sucesso</dt>
+            <dd class="mt-1 text-ink">{{ appointment.sync_last_success_at|date:"d/m/Y H:i:s"|default:"—" }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Última tentativa</dt>
+            <dd class="mt-1 text-ink">{{ appointment.sync_last_attempt_at|date:"d/m/Y H:i:s"|default:"—" }}</dd>
+          </div>
+          <div class="sm:col-span-2">
+            <dt class="text-xs uppercase tracking-wide text-muted">Último erro seguro</dt>
+            <dd class="mt-1 text-ink">
+              {% if appointment.sync_last_error %}<span class="text-danger">{{ appointment.sync_last_error }}</span>{% else %}Sem erros registados.{% endif %}
+            </dd>
+          </div>
+          <div class="sm:col-span-2">
+            <dt class="text-xs uppercase tracking-wide text-muted">Calendários sincronizados</dt>
+            <dd class="mt-1 break-all font-mono text-xs text-ink">
+              {% if appointment.google_synced_calendar_ids %}{{ appointment.google_synced_calendar_ids|join:", " }}{% else %}—{% endif %}
+            </dd>
+          </div>
+        </dl>
+        {% if appointment.sync_pending_confirmation %}
+          <p class="mt-3 rounded-lg border border-warning/40 bg-warning-bg px-3 py-2 text-xs text-ink">A confirmação ao cliente só é enviada depois de a sincronização com o Google Calendar concluir com sucesso.</p>
+        {% endif %}
+        <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+          {% if can_retry_sync %}
+            <form method="post" action="{% url 'appointments:appointment_sync_retry' appointment.public_id %}">
+              {% csrf_token %}
+              {% include "components/buttons/button.html" with label="Repetir sincronização" variant="secondary" %}
+            </form>
+          {% endif %}
+          <a href="{{ google_settings_url }}" class="text-sm font-medium text-primary hover:underline">Gerir Google Calendar</a>
         </div>
       </section>
 

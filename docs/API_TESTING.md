@@ -135,13 +135,27 @@ Criar agente:
 ```powershell
 $agent = Invoke-RestMethod -Method Post -Uri "$base/api/v1/ai-agents/" `
   -Headers $headers -ContentType "application/json" `
-  -Body (@{ name = "Assistente"; knowledge_base_ids = @($kb.id); instructions = "Responde apenas com a FAQ." } | ConvertTo-Json)
+  -Body (@{
+    name = "Assistente";
+    knowledge_base_ids = @($kb.id);
+    instructions = "Responde apenas com a FAQ.";
+    chat_provider = "openai";
+    chat_model = "gpt-4o-mini";
+    chat_api_key = "<chave de teste da organização>";
+    channel_id = "<id do canal WhatsApp>";
+  } | ConvertTo-Json)
 ```
 
 Executar: `POST /api/v1/ai-agents/{public_id}/run/` com `{"query":"..."}`.
-Em `config.settings.testing`, o provider é simulado. Em desenvolvimento/produção, configurar
-`OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OLLAMA_BASE_URL` ou o modelo/provider guardado. A
-integração Meta WhatsApp **não foi validada em produção**.
+No formulário, configura também `chat_provider`, modelo, chave e canal. Para respostas com
+base documental, configura embeddings em `/knowledge/embeddings/`, carrega documentos e
+espera que fiquem `ready`. Um agente activo associado ao canal responde a mensagens inbound;
+conversas atribuídas a uma pessoa são excluídas. O `worker` Celery tem de estar activo.
+
+Providers de chat: OpenAI, Gemini, Anthropic, OpenRouter, OpenAI-compatible e Ollama.
+Embeddings são independentes: OpenAI, Gemini, OpenAI-compatible ou Ollama. Em
+`config.settings.testing`, os providers externos são simulados. Usar um canal/teste controlado
+antes de produção; a integração Meta WhatsApp **não foi validada em produção**.
 
 ### Marketing e consentimento
 
@@ -241,3 +255,35 @@ superadmin devolve 403; com organização é criada a membership activa e o even
 Toda resposta paginada usa `count`, `next`, `previous`, `results`. Erros usam o envelope
 `{"error":{"code":"...","message":"...","details":{}}}`. HTTP 403 indica permissão em falta;
 HTTP 404 em recursos tenant-scoped também protege contra enumeração entre organizações.
+
+### Google Calendar, Omnichat e agenda (Sprint)
+
+Com a sessão web autenticada (cookies + CSRF), usar `Invoke-WebRequest`/`Invoke-RestMethod`
+com `-WebSession`:
+
+```powershell
+# Definições Google (nunca devolve tokens; só estado, erros seguros e calendários)
+$google = Invoke-WebRequest -Uri "$base/appointments/google/" -WebSession $web -Headers $headers
+($google.Content -match 'sim-access-token')  # tem de ser False
+
+# Iniciar OAuth (redirect para o Google; em simulado o callback devolve tokens fictícios)
+Invoke-WebRequest -Uri "$base/appointments/google/connect/" -WebSession $web -Headers $headers
+
+# Testar ligação / desligar
+Invoke-WebRequest -Method Post -Uri "$base/appointments/google/test/" -WebSession $web -Headers $headers
+Invoke-WebRequest -Method Post -Uri "$base/appointments/google/disconnect/" -WebSession $web -Headers $headers
+
+# Fragmento lazy do Omnichat (off-canvas)
+$ctx = Invoke-WebRequest -Uri "$base/inbox/<conversation_public_id>/context/?tab=agente" -WebSession $web -Headers $headers
+$ctx.Content   # inclui estado do agente, execuções e botão "Reautorizar IA"
+
+# Reautorizar IA após handoff
+Invoke-WebRequest -Method Post -Uri "$base/inbox/<conversation_public_id>/ai/resume/" -WebSession $web -Headers $headers
+
+# Retry único de sincronização falhada (mostra último erro seguro na detalhe da marcação)
+Invoke-WebRequest -Method Post -Uri "$base/appointments/<appointment_public_id>/sync/retry/" -WebSession $web -Headers $headers
+```
+
+Notas: o OAuth usa `state` anti-CSRF guardado na sessão; as credenciais ficam cifradas
+por organização e qualquer erro apresentado é seguro (sem tokens). O retry de sync só
+é aceite para marcações com `sync_status=failed` e nunca duplica o evento Google.

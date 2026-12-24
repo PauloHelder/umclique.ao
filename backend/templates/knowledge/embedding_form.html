@@ -1,0 +1,25 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Embeddings — Conhecimento & IA{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Provider de embeddings" lead="Configuração privada desta organização, usada para indexar e pesquisar os documentos das bases de conhecimento." %}
+  <div class="mb-5 rounded-lg border border-info bg-info-bg p-4 text-sm text-ink">
+    Usa OpenAI, Gemini ou Ollama para embeddings. Anthropic não fornece embeddings; podes
+    usar Anthropic para conversar e um provider diferente para pesquisar os documentos.
+    Se mudares o provider ou o modelo, reprocessa os documentos das bases existentes.
+  </div>
+  <form method="post" class="max-w-3xl rounded-xl border border-border bg-surface p-6 shadow-card">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}
+      <div class="mb-4">{% include "components/feedback/alert.html" with variant="error" text=error %}</div>
+    {% endfor %}
+    <div class="space-y-4">
+      {% for field in form %}
+        {% include "components/forms/field.html" with field=field %}
+      {% endfor %}
+    </div>
+    <div class="mt-6 flex items-center justify-between gap-3">
+      <a href="{% url 'knowledge:home' %}" class="text-sm font-medium text-muted hover:underline">Cancelar</a>
+      {% include "components/buttons/button.html" with label="Guardar embeddings" %}
+    </div>
+  </form>
+{% endblock %}

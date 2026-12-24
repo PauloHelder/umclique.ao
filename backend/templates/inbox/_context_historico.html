@@ -1,0 +1,96 @@
+{% load ui_tags %}
+<div class="space-y-4">
+  {% if status_actions %}
+    <section aria-labelledby="contexto-estado">
+      <h3 id="contexto-estado" class="text-card-title font-semibold text-ink">Estado da conversa</h3>
+      <div class="mt-2 flex flex-wrap gap-2">
+        {% for action in status_actions %}
+          <form method="post" action="{% url action.endpoint conversation.public_id %}">
+            {% csrf_token %}
+            <input type="hidden" name="status" value="{{ action.target }}">
+            {% include "components/buttons/button.html" with label=action.label variant=action.variant %}
+          </form>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+
+  <section class="border-t border-border pt-4" aria-labelledby="contexto-atribuicao">
+    <h3 id="contexto-atribuicao" class="text-card-title font-semibold text-ink">Atribuição e transferência</h3>
+    <p class="mt-2 text-sm text-muted">Responsável actual: <span class="font-medium text-ink">{% if conversation.assigned_to %}{{ conversation.assigned_to.full_name|default:conversation.assigned_to.email }}{% else %}Sem responsável{% endif %}</span></p>
+    {% if can_assign %}
+      <form method="post" action="{% url 'inbox:conversation_assign' conversation.public_id %}" class="mt-3 space-y-2">
+        {% csrf_token %}
+        {% include "components/forms/field.html" with field=assign_form.assigned_to %}
+        {% include "components/buttons/button.html" with label="Atribuir" variant="secondary" %}
+      </form>
+    {% endif %}
+    {% if can_transfer %}
+      <form method="post" action="{% url 'inbox:conversation_transfer' conversation.public_id %}" class="mt-3 space-y-2 border-t border-border pt-3">
+        {% csrf_token %}
+        {% include "components/forms/field.html" with field=transfer_form.to_user %}
+        {% include "components/buttons/button.html" with label="Transferir" variant="secondary" %}
+      </form>
+    {% endif %}
+  </section>
+
+  <section class="border-t border-border pt-4" aria-labelledby="contexto-historico">
+    <h3 id="contexto-historico" class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{% icon "history" "size-3.5" %} Histórico de atribuições</h3>
+    {% if assignments %}
+      <ol class="mt-2 space-y-2">
+        {% for assignment in assignments %}
+          <li class="text-xs text-muted">
+            <span class="font-medium text-ink">{{ assignment.get_action_display }}</span>
+            {% if assignment.from_user %}de {{ assignment.from_user.full_name|default:assignment.from_user.email }}{% endif %}
+            {% if assignment.to_user %}para {{ assignment.to_user.full_name|default:assignment.to_user.email }}{% endif %}
+            · {{ assignment.created_at|date:"d/m/Y H:i" }}{% if assignment.actor %} · por {{ assignment.actor.full_name|default:assignment.actor.email }}{% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p class="mt-2 text-xs text-muted">Sem alterações de atribuição registadas.</p>
+    {% endif %}
+  </section>
+
+  <section class="border-t border-border pt-4" aria-labelledby="contexto-etiquetas">
+    <div class="flex items-center justify-between gap-2">
+      <h3 id="contexto-etiquetas" class="text-card-title font-semibold text-ink">Etiquetas</h3>
+      <a href="{% url 'crm:tag_list' %}" class="text-xs font-medium text-primary hover:underline">Gerir</a>
+    </div>
+    {% if conversation.labels.all %}
+      <div class="mt-2 flex flex-wrap gap-1">
+        {% for link in conversation.labels.all %}
+          <span class="inline-flex items-center gap-1 rounded-full bg-neutral-bg px-2 py-0.5 text-[11px] font-medium text-ink"><span class="size-1.5 rounded-full" style="background-color: {{ link.tag.color }}"></span>{{ link.tag.name }}</span>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% if can_labels %}
+      <form method="post" action="{% url 'inbox:conversation_labels' conversation.public_id %}" class="mt-3 space-y-2">
+        {% csrf_token %}
+        {% if labels_form.tags.field.queryset.exists %}
+          <div class="space-y-1.5">
+            {% for checkbox in labels_form.tags %}
+              <label class="flex items-center gap-2 text-sm text-ink">{{ checkbox.tag }}<span>{{ checkbox.choice_label }}</span></label>
+            {% endfor %}
+          </div>
+          {% include "components/buttons/button.html" with label="Guardar etiquetas" variant="secondary" %}
+        {% else %}
+          <p class="text-xs text-muted">Ainda não existem etiquetas criadas.</p>
+        {% endif %}
+      </form>
+    {% endif %}
+  </section>
+
+  {% if can_notes %}
+    <section class="border-t border-border pt-4" aria-labelledby="contexto-nota">
+      <h3 id="contexto-nota" class="text-card-title font-semibold text-ink">Nota interna</h3>
+      <form method="post" action="{% url 'inbox:conversation_note' conversation.public_id %}" class="mt-3 space-y-2">
+        {% csrf_token %}
+        <label for="{{ note_form.body.id_for_label }}" class="sr-only">Nota interna</label>
+        {{ note_form.body }}
+        {% include "components/buttons/button.html" with label="Adicionar nota" variant="secondary" %}
+      </form>
+      <p class="mt-2 text-xs text-muted">Visível apenas à equipa; nunca é enviada ao contacto.</p>
+    </section>
+  {% endif %}
+</div>

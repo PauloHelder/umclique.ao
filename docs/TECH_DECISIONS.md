@@ -45,17 +45,21 @@ Formato ADR simplificado. Estado: `aprovada` · `pendente` · `adiada`.
 
 ### TD-05 — LLM e embeddings — `aprovada`
 
-Três provedores suportados desde o desenho, através do adaptador `LLMProvider`:
+Providers de chat configuráveis por agente:
 
 | # | Provider | Estado por defeito | Uso |
 |---|---|---|---|
-| 1 | **`openai`** | **ACTIVO** | `text-embedding-3-small` (1536 dims → `vector(1536)`) + chat completions |
-| 2 | `openai_compatible` | inactivo | Qualquer API compatível: OpenRouter, DeepSeek, LM Studio, etc. (`base_url` próprio) |
-| 3 | `ollama` | inactiva | Local, sem custos por token; para desenvolvimento ou clientes com requisitos de residência de dados |
+| 1 | `openai` | disponível | Chat Completions |
+| 2 | `gemini` | disponível | Gemini `generateContent` |
+| 3 | `anthropic` | disponível | Messages API |
+| 4 | `openrouter` | disponível | API OpenAI-compatible da OpenRouter |
+| 5 | `openai_compatible` | disponível | Gateways compatíveis, com `base_url` próprio |
+| 6 | `ollama` | disponível | Local, sem API key; exige `base_url` |
 
-- Interface comum: `embed(texts) -> vectors`, `chat(messages) -> str`, `count_tokens()`.
-- Provider configurado na tabela `ai_model_configuration` (global) — activar/desactivar sem deploy.
-- Regra: **apenas um `is_active=true`** para embeddings por vez — embeddings de providers diferentes não são comparáveis entre si; migrar de provider implica re-embedear todas as bases de conhecimento (tarefa documentada).
+- As chaves de chat são guardadas cifradas no agente (isoladas pelo tenant); não são devolvidas pela API.
+- Embeddings são uma configuração separada por organização: OpenAI, Gemini, OpenAI-compatible ou Ollama. Anthropic não fornece embeddings; um agente Anthropic usa um provider de embeddings separado.
+- Mudar o modelo de embeddings exige reindexar os documentos da organização. O RAG filtra sempre por tenant/base; sem contexto relevante, o agente faz handoff em vez de inventar uma resposta.
+- A configuração global `AIModelConfiguration` mantém-se como fallback para agentes/instalações legados.
 
 ### TD-06 — Multi-tenancy — `aprovada`
 
@@ -83,6 +87,31 @@ Django Templates + HTMX + Alpine.js + Tailwind CSS + Design System próprio. Sem
 - `.env` local ignorado pelo git; `.env.example` com nomes e exemplos documentados.
 - Produção/staging: variáveis definidas no Easypanel.
 - Credenciais de terceiros cifradas em BD quando multi-tenant (tokens Meta/Evolution — `DATABASE_DESIGN`).
+
+### TD-11 - Google Calendar sem dependências externas - `aprovada`
+
+- Cliente Google Calendar v3 implementado com `urllib` + JSON directo (sem
+  `google-api-python-client`), OAuth 2.0 (authorization code + refresh) e free/busy.
+- Em testes/desenvolvimento (`GOOGLE_CALENDAR_SIMULATE=True`, por omissão segue
+  `AI_PROVIDER_SIMULATE`) eventos e intervalos ocupados vivem nos campos JSON do
+  próprio tenant (`simulated_events`, `simulated_busy`): valida-se o contrato
+  completo sem credenciais nem rede.
+- UmClique é sempre a fonte de verdade: sincronização unidireccional, `eventId`
+  estável por marcação (retries não duplicam), associação explícita
+  calendário ↔ profissional antes de qualquer escrita.
+
+### TD-12 - Handoff e pausa da IA - `aprovada`
+
+- Quando o agente transfiere para humano, a conversa fica `ai_paused=True` e
+  atribuída; o receiver de mensagens inbound não enfileira respostas da IA até
+  reautorização explícita (`resume_ai_conversation`), eliminando respostas tardias.
+
+### TD-13 - Omnichat off-canvas com fragmentos HTMX - `aprovada`
+
+- O painel de contexto do Inbox é um off-canvas (400px) com separadores carregados
+  sob procura por endpoints de fragmento HTMX; Alpine.js gere abertura contextual,
+  preservação de scroll, `Esc`/botão de fecho e armadilha de foco. Sem novas
+  dependências de frontend.
 
 ### Decisões adiadas (com prazo)
 
@@ -149,10 +178,8 @@ Arranque: `python manage.py runserver` (dev) ou `gunicorn`/`uvicorn` via Docker 
 | `META_APP_SECRET` | prod | validação de assinatura webhooks |
 | `META_WEBHOOK_VERIFY_TOKEN` | prod | verificação inicial do webhook |
 | `META_ACCESS_TOKEN` | prod | token de plataforma (se aplicável) |
-| `LLM_PROVIDER` | todos | `openai` (TD-05) |
-| `OPENAI_API_KEY` | staging, prod | só se provider = `openai` |
-| `OPENAI_BASE_URL` | opcional | para `openai_compatible` |
-| `OLLAMA_BASE_URL` | opcional | `http://ollama:11434` |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OLLAMA_BASE_URL` | opcional | fallback apenas para provider/configuração legada; novos agentes guardam a chave cifrada |
+| `AI_HTTP_TIMEOUT` | todos | timeout dos pedidos aos providers (default 30s) |
 | `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | staging, prod (dev = MinIO) | TD-08 |
 | `SENTRY_DSN` | staging, prod | |
 | `EVOLUTION_API_URL`, `EVOLUTION_API_KEY` | prod, se usar Evolution | PRD Módulo 04 |

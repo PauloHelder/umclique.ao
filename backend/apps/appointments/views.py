@@ -1,5 +1,6 @@
 """Interface web de Appointments & Scheduling (PRD Modulo 06)."""
 
+import secrets
 from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
@@ -15,7 +16,7 @@ from django.views.generic import TemplateView
 from apps.organizations.mixins import TenantPermissionRequiredMixin
 from apps.organizations.permissions import has_permission
 
-from . import services
+from . import google_calendar, google_sync, services
 from .forms import (
     AppointmentForm,
     AvailabilityForm,
@@ -24,7 +25,14 @@ from .forms import (
     RescheduleForm,
     ServiceForm,
 )
-from .models import Appointment, Availability, Professional, Service
+from .models import (
+    Appointment,
+    Availability,
+    GoogleCalendarConnection,
+    Professional,
+    ProfessionalCalendar,
+    Service,
+)
 
 PAGE_SIZE = 25
 
@@ -148,6 +156,44 @@ class AgendaView(TenantPermissionRequiredMixin, TemplateView):
             params["date"] = target_date.isoformat()
             return f"{reverse('appointments:agenda')}?{urlencode(params)}"
 
+        service_filter = (request.GET.get("service") or "").strip()
+        if service_filter.isdigit():
+            appointments_qs_services = [
+                a for a in appointments if str(a.service_id) == service_filter
+            ]
+            appointments = appointments_qs_services
+            for day in days:
+                day["appointments"] = [
+                    item
+                    for item in appointments
+                    if timezone.localtime(item.start_at).date() == day["date"]
+                ]
+            filter_params["service"] = service_filter
+        status_filter = (request.GET.get("status") or "").strip()
+        if status_filter in Appointment.Status.values:
+            appointments = [a for a in appointments if a.status == status_filter]
+            for day in days:
+                day["appointments"] = [
+                    item
+                    for item in appointments
+                    if timezone.localtime(item.start_at).date() == day["date"]
+                ]
+            filter_params["status"] = status_filter
+        else:
+            status_filter = ""
+        origin_filter = (request.GET.get("origin") or "").strip()
+        if origin_filter in Appointment.Origin.values:
+            appointments = [a for a in appointments if a.origin == origin_filter]
+            for day in days:
+                day["appointments"] = [
+                    item
+                    for item in appointments
+                    if timezone.localtime(item.start_at).date() == day["date"]
+                ]
+            filter_params["origin"] = origin_filter
+        else:
+            origin_filter = ""
+
         context.update(
             _tabs_context(request, "agenda"),
             breadcrumbs=[
@@ -164,6 +210,13 @@ class AgendaView(TenantPermissionRequiredMixin, TemplateView):
             appointments=appointments,
             professionals=professionals,
             selected_professional=selected_professional,
+            selected_service=service_filter,
+            selected_status=status_filter,
+            selected_origin=origin_filter,
+            services=list(Service.objects.filter(tenant=request.tenant).order_by("position", "name")),
+            status_options=Appointment.Status.choices,
+            origin_options=Appointment.Origin.choices,
+            can_manage_sync=_can(request, "appointments.manage"),
             prev_url=_period_url(start_date - step),
             next_url=_period_url(start_date + step),
             today_url=_period_url(timezone.localdate()),
@@ -222,9 +275,9 @@ class AppointmentDetailView(TenantPermissionRequiredMixin, TemplateView):
     permission_key = "appointments.view"
     template_name = "appointments/appointment_detail.html"
 
-    def _get_appointment(self, public_id):
+    def _get_appointment(self, request, public_id):
         return get_object_or_404(
-            Appointment.objects.select_related(
+            Appointment.objects.filter(tenant=request.tenant).select_related(
                 "contact", "professional__user", "service", "created_by"
             ).prefetch_related("status_history__actor"),
             public_id=public_id,
@@ -233,7 +286,7 @@ class AppointmentDetailView(TenantPermissionRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         request = self.request
-        appointment = self._get_appointment(self.kwargs["public_id"])
+        appointment = self._get_appointment(request, self.kwargs["public_id"])
         can_manage = _can(request, "appointments.manage")
         context.update(
             _tabs_context(request, "agenda"),
@@ -260,6 +313,8 @@ class AppointmentDetailView(TenantPermissionRequiredMixin, TemplateView):
             can_remind=can_manage
             and appointment.is_active
             and appointment.reminder_sent_at is None,
+            can_retry_sync=can_manage and appointment.can_retry_google_sync,
+            google_settings_url=reverse("appointments:google_settings"),
         )
         return context
 
@@ -270,7 +325,9 @@ class _AppointmentActionView(TenantPermissionRequiredMixin, View):
     action = ""
 
     def _appointment(self, request, public_id):
-        return get_object_or_404(Appointment.objects, public_id=public_id)
+        return get_object_or_404(
+            Appointment.objects.filter(tenant=request.tenant), public_id=public_id
+        )
 
     def _redirect(self, appointment):
         return redirect("appointments:appointment_detail", public_id=appointment.public_id)
@@ -382,6 +439,293 @@ class AppointmentRemindView(_AppointmentActionView):
                     request,
                     "Lembrete processado, mas nenhum canal estava disponivel para o contacto.",
                 )
+
+
+class AppointmentSyncRetryView(_AppointmentActionView):
+    def handle(self, request, appointment):
+        updated = google_sync.retry_sync(
+            tenant=request.tenant,
+            appointment=appointment,
+            actor=request.user,
+            membership=request.membership,
+        )
+        if updated.sync_status == Appointment.SyncStatus.FAILED:
+            messages.warning(
+                request,
+                "Nova tentativa de sincronização falhou: "
+                f"{updated.sync_last_error or 'erro no Google Calendar.'}",
+            )
+        else:
+            messages.success(request, "Sincronização com o Google Calendar concluída.")
+
+
+# --- Google Calendar (OAuth, associações e estado) ---------------------------
+
+
+def _google_connection(request):
+    return (
+        GoogleCalendarConnection.objects.filter(tenant=request.tenant)
+        .select_related("connected_by")
+        .first()
+    )
+
+
+def _mark_connection_error(connection, exc) -> str:
+    message = str(getattr(exc, "message", None) or exc or "Erro no Google Calendar.")[:500]
+    connection.status = (
+        GoogleCalendarConnection.Status.EXPIRED
+        if isinstance(exc, google_calendar.GoogleAuthExpiredError)
+        else GoogleCalendarConnection.Status.ERROR
+    )
+    connection.last_error = message
+    connection.save(update_fields=["status", "last_error", "updated_at"])
+    return message
+
+
+class GoogleCalendarSettingsView(TenantPermissionRequiredMixin, TemplateView):
+    permission_key = "appointments.view"
+    template_name = "appointments/google_settings.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        request = self.request
+        connection = _google_connection(request)
+        calendars = []
+        calendar_error = ""
+        if connection is not None:
+            if connection.has_credentials and connection.status != GoogleCalendarConnection.Status.DISCONNECTED:
+                try:
+                    calendars = google_calendar.list_calendars(connection)
+                except google_calendar.GoogleCalendarError as exc:
+                    calendar_error = _mark_connection_error(connection, exc)
+            else:
+                calendar_error = "A ligação ao Google Calendar não está autenticada."
+        links = list(
+            ProfessionalCalendar.objects.filter(tenant=request.tenant)
+            .select_related("professional", "connection")
+            .order_by("professional__full_name", "id")
+        )
+        linked_by_calendar: dict[str, list[str]] = {}
+        for link in links:
+            linked_by_calendar.setdefault(link.google_calendar_id, []).append(
+                link.professional.full_name
+            )
+        for calendar in calendars:
+            calendar["linked_professionals"] = linked_by_calendar.get(calendar["id"], [])
+            calendar["can_write"] = calendar.get("access_role") in ("owner", "writer")
+        professionals = list(
+            Professional.objects.filter(tenant=request.tenant, is_active=True).order_by(
+                "full_name", "id"
+            )
+        )
+        context.update(
+            _tabs_context(request, "google"),
+            breadcrumbs=[
+                {"label": "Marcações", "url": reverse("appointments:agenda")},
+                {"label": "Google Calendar"},
+            ],
+            back_url=reverse("appointments:agenda"),
+            back_label="Voltar à agenda",
+            connection=connection,
+            calendars=calendars,
+            calendar_error=calendar_error,
+            links=links,
+            professionals=professionals,
+            can_manage_google=_can(request, "appointments.manage"),
+            simulated=google_calendar.is_simulated(),
+            oauth_redirect_uri=google_calendar.callback_url(request),
+        )
+        return context
+
+
+class GoogleOAuthStartView(TenantPermissionRequiredMixin, View):
+    permission_key = "appointments.manage"
+
+    def get(self, request):
+        state = secrets.token_urlsafe(32)
+        request.session["google_oauth_state"] = {
+            "state": state,
+            "tenant_id": request.tenant.pk,
+            "user_id": request.user.pk,
+        }
+        return redirect(google_calendar.build_authorization_url(state=state, request=request))
+
+
+class GoogleOAuthCallbackView(TenantPermissionRequiredMixin, View):
+    permission_key = "appointments.manage"
+
+    def get(self, request):
+        stored = request.session.pop("google_oauth_state", None) or {}
+        received_state = (request.GET.get("state") or "").strip()
+        error = (request.GET.get("error") or "").strip()
+        if error:
+            messages.error(request, "Autorização Google cancelada ou recusada.")
+            return redirect("appointments:google_settings")
+        if (
+            not stored
+            or not received_state
+            or not secrets.compare_digest(str(stored.get("state") or ""), received_state)
+            or stored.get("tenant_id") != request.tenant.pk
+            or stored.get("user_id") != getattr(request.user, "pk", None)
+        ):
+            messages.error(request, "Pedido de autorização Google inválido ou expirado. Tenta novamente.")
+            return redirect("appointments:google_settings")
+        code = (request.GET.get("code") or "").strip()
+        if not code:
+            messages.error(request, "O Google não devolveu código de autorização.")
+            return redirect("appointments:google_settings")
+        try:
+            tokens = google_calendar.exchange_code(
+                code=code, redirect_uri=google_calendar.callback_url(request)
+            )
+        except google_calendar.GoogleCalendarError as exc:
+            messages.error(
+                request,
+                "Não foi possível ligar ao Google Calendar: "
+                f"{getattr(exc, 'message', str(exc))}",
+            )
+            return redirect("appointments:google_settings")
+        connection = _google_connection(request)
+        if connection is None:
+            connection = GoogleCalendarConnection(tenant=request.tenant)
+        connection.access_token = tokens.get("access_token", "")
+        if tokens.get("refresh_token"):
+            connection.refresh_token = tokens["refresh_token"]
+        connection.token_expires_at = timezone.now() + timedelta(
+            seconds=int(tokens.get("expires_in") or 3600)
+        )
+        connection.scopes = str(tokens.get("scopes") or "")
+        connection.google_account_email = str(tokens.get("email") or "")
+        connection.status = GoogleCalendarConnection.Status.CONNECTED
+        connection.last_error = ""
+        connection.connected_by = request.user
+        connection.save()
+        messages.success(request, "Google Calendar ligado. Associa explicitamente os calendários aos profissionais.")
+        return redirect("appointments:google_settings")
+
+
+class GoogleCalendarDisconnectView(TenantPermissionRequiredMixin, View):
+    permission_key = "appointments.manage"
+    http_method_names = ["post"]
+
+    def post(self, request):
+        connection = _google_connection(request)
+        if connection is not None:
+            google_calendar.revoke(connection)
+            connection.access_token = ""
+            connection.refresh_token = ""
+            connection.token_expires_at = None
+            connection.status = GoogleCalendarConnection.Status.DISCONNECTED
+            connection.last_error = ""
+            connection.save(
+                update_fields=[
+                    "access_token_encrypted",
+                    "refresh_token_encrypted",
+                    "token_expires_at",
+                    "status",
+                    "last_error",
+                    "updated_at",
+                ]
+            )
+            messages.success(request, "Ligação ao Google Calendar desligada e credenciais removidas.")
+        return redirect("appointments:google_settings")
+
+
+class GoogleCalendarTestView(TenantPermissionRequiredMixin, View):
+    permission_key = "appointments.manage"
+    http_method_names = ["post"]
+
+    def post(self, request):
+        connection = _google_connection(request)
+        if connection is None or not connection.has_credentials:
+            messages.error(request, "Não existe uma ligação autenticada ao Google Calendar.")
+            return redirect("appointments:google_settings")
+        try:
+            google_calendar.list_calendars(connection)
+        except google_calendar.GoogleCalendarError as exc:
+            messages.error(
+                request,
+                "Teste de ligação falhou: " + _mark_connection_error(connection, exc),
+            )
+        else:
+            connection.status = GoogleCalendarConnection.Status.CONNECTED
+            connection.last_error = ""
+            connection.last_success_at = timezone.now()
+            connection.save(update_fields=["status", "last_error", "last_success_at", "updated_at"])
+            messages.success(request, "Ligação ao Google Calendar verificada com sucesso.")
+        return redirect("appointments:google_settings")
+
+
+class GoogleCalendarAssociateView(TenantPermissionRequiredMixin, View):
+    permission_key = "appointments.manage"
+    http_method_names = ["post"]
+
+    def post(self, request):
+        connection = _google_connection(request)
+        if connection is None or not connection.has_credentials:
+            messages.error(request, "Liga primeiro o Google Calendar da organização.")
+            return redirect("appointments:google_settings")
+        raw_professional = (request.POST.get("professional") or "").strip()
+        calendar_id = (request.POST.get("google_calendar_id") or "").strip()
+        professional = (
+            Professional.objects.filter(
+                tenant=request.tenant, pk=int(raw_professional), is_active=True
+            ).first()
+            if raw_professional.isdigit()
+            else None
+        )
+        if professional is None:
+            messages.error(request, "Selecciona um profissional activo.")
+            return redirect("appointments:google_settings")
+        if not calendar_id:
+            messages.error(request, "Selecciona um calendário Google.")
+            return redirect("appointments:google_settings")
+        try:
+            calendars = google_calendar.list_calendars(connection)
+        except google_calendar.GoogleCalendarError as exc:
+            messages.error(request, _mark_connection_error(connection, exc))
+            return redirect("appointments:google_settings")
+        calendar = next((item for item in calendars if item.get("id") == calendar_id), None)
+        if calendar is None:
+            messages.error(request, "Calendário Google não encontrado na conta ligada.")
+            return redirect("appointments:google_settings")
+        if calendar.get("access_role") not in ("owner", "writer"):
+            messages.error(
+                request,
+                "Este calendário é apenas de leitura; não pode ser usado para escrever marcações.",
+            )
+            return redirect("appointments:google_settings")
+        ProfessionalCalendar.objects.update_or_create(
+            tenant=request.tenant,
+            professional=professional,
+            google_calendar_id=calendar_id,
+            defaults={
+                "connection": connection,
+                "summary": str(calendar.get("summary") or "")[:200],
+                "timezone": str(calendar.get("timezone") or "")[:80],
+                "access_role": str(calendar.get("access_role") or "")[:40],
+                "is_active": True,
+            },
+        )
+        messages.success(
+            request,
+            f"Calendário «{calendar.get('summary') or calendar_id}» associado a {professional.full_name}.",
+        )
+        return redirect("appointments:google_settings")
+
+
+class GoogleCalendarAssociationRemoveView(TenantPermissionRequiredMixin, View):
+    permission_key = "appointments.manage"
+    http_method_names = ["post"]
+
+    def post(self, request, pk):
+        link = get_object_or_404(
+            ProfessionalCalendar.objects.filter(tenant=request.tenant), pk=pk
+        )
+        label = link.summary or link.google_calendar_id
+        link.delete()
+        messages.success(request, f"Associação ao calendário «{label}» removida.")
+        return redirect("appointments:google_settings")
 
 
 # --- Servicos -----------------------------------------------------------------

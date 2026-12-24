@@ -10,7 +10,9 @@ from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 
+from apps.appointments.models import Appointment
 from apps.crm.models import ContactTag
+from apps.knowledge.models import AIAgent
 from apps.organizations.mixins import TenantPermissionRequiredMixin
 from apps.organizations.permissions import has_permission
 
@@ -171,6 +173,78 @@ def _status_actions(conversation: Conversation, *, can_close: bool, can_reopen: 
     return actions
 
 
+CONTEXT_TABS = ("contacto", "historico", "marcacoes", "agente")
+
+
+def _context_tab_context(request, conversation: Conversation, tab: str) -> dict:
+    """Dados do painel de contexto (off-canvas) por separador, sempre no tenant activo."""
+    tenant = request.tenant
+    contact = conversation.contact
+    context: dict = {
+        "conversation": conversation,
+        "contact": contact,
+        "active_context_tab": tab if tab in CONTEXT_TABS else "contacto",
+    }
+    if tab == "historico":
+        can_close = _can(request, "inbox.close")
+        can_reopen = _can(request, "inbox.reopen")
+        members = inbox_services.assignable_members(request.organization)
+        label_ids = [link.tag_id for link in conversation.labels.all()]
+        context.update(
+            assignments=conversation.assignments.select_related(
+                "from_user", "to_user", "actor"
+            )[:20],
+            assign_form=AssignForm(
+                members=members, initial={"assigned_to": conversation.assigned_to_id}
+            ),
+            transfer_form=TransferForm(members=members),
+            labels_form=LabelsForm(initial={"tags": label_ids}),
+            can_assign=_can(request, "inbox.assign"),
+            can_transfer=_can(request, "inbox.transfer"),
+            can_notes=_can(request, "inbox.notes"),
+            can_labels=_can(request, "inbox.reply"),
+            can_close=can_close,
+            can_reopen=can_reopen,
+            status_actions=_status_actions(
+                conversation, can_close=can_close, can_reopen=can_reopen
+            ),
+        )
+        return context
+    if tab == "marcacoes":
+        context["can_view_appointments"] = _can(request, "appointments.view")
+        if context["can_view_appointments"]:
+            context["appointments"] = list(
+                Appointment.objects.filter(
+                    tenant=tenant, contact=contact
+                )
+                .select_related("service", "professional")
+                .order_by("-start_at", "-id")[:15]
+            )
+        else:
+            context["appointments"] = []
+        return context
+    if tab == "agente":
+        agent = (
+            AIAgent.objects.filter(tenant=tenant, channel=conversation.channel, is_active=True)
+            .prefetch_related("knowledge_bases")
+            .first()
+        )
+        context.update(
+            agent=agent,
+            executions=list(
+                conversation.ai_executions.select_related("ai_agent").order_by(
+                    "-created_at", "-id"
+                )[:10]
+            )
+            if hasattr(conversation, "ai_executions")
+            else [],
+            can_resume_ai=_can(request, "inbox.reply") and conversation.ai_paused,
+            can_view_agent=agent is not None and _can(request, "ai_agents.view"),
+        )
+        return context
+    return context
+
+
 def _detail_context(request, conversation: Conversation) -> dict:
     can_reply = _can(request, "inbox.reply")
     can_assign = _can(request, "inbox.assign")
@@ -182,21 +256,12 @@ def _detail_context(request, conversation: Conversation) -> dict:
     if _is_agent(request):
         can_close = can_close and owns
         can_transfer = can_transfer and owns
-    members = inbox_services.assignable_members(request.organization)
-    label_ids = [link.tag_id for link in conversation.labels.all()]
     context = {
         "conversation": conversation,
         "contact": conversation.contact,
         "timeline": inbox_services.conversation_timeline(conversation),
-        "assignments": conversation.assignments.select_related(
-            "from_user", "to_user", "actor"
-        )[:20],
         "reply_form": ReplyForm(),
         "note_form": InternalNoteForm(),
-        "assign_form": AssignForm(members=members, initial={"assigned_to": conversation.assigned_to_id}),
-        "transfer_form": TransferForm(members=members),
-        "labels_form": LabelsForm(initial={"tags": label_ids}),
-        "members": members,
         "can_reply": can_reply,
         "can_assign": can_assign,
         "can_transfer": can_transfer,
@@ -204,13 +269,20 @@ def _detail_context(request, conversation: Conversation) -> dict:
         "can_close": can_close,
         "can_reopen": can_reopen,
         "can_labels": can_reply,
-        "status_actions": _status_actions(
-            conversation, can_close=can_close, can_reopen=can_reopen
-        ),
         "is_active_status": conversation.status
         in (Conversation.Status.OPEN, Conversation.Status.PENDING),
         "poll_interval_ms": POLL_INTERVAL_MS,
+        "context_tabs": [
+            {"key": "contacto", "label": "Contacto"},
+            {"key": "historico", "label": "Histórico"},
+            {"key": "marcacoes", "label": "Marcações"},
+            {"key": "agente", "label": "Agente"},
+        ],
     }
+    # Dados iniciais do painel de contexto (Contacto/Histórico/Agente pré-renderizados).
+    context.update(_context_tab_context(request, conversation, "historico"))
+    context.update(_context_tab_context(request, conversation, "agente"))
+    context["initial_context_tab"] = "contacto"
     context.update(_list_panel_context(request, active_id=str(conversation.public_id)))
     return context
 
@@ -266,6 +338,53 @@ class ConversationMessagesView(TenantPermissionRequiredMixin, View):
                 "poll_interval_ms": POLL_INTERVAL_MS,
             },
         )
+
+
+class ConversationContextView(TenantPermissionRequiredMixin, View):
+    """Fragmento HTMX lazy do painel de contexto (Contacto/Histórico/Marcações/Agente)."""
+
+    permission_key = "inbox.view"
+    http_method_names = ["get"]
+    templates = {
+        "contacto": "inbox/_context_contacto.html",
+        "historico": "inbox/_context_historico.html",
+        "marcacoes": "inbox/_context_marcacoes.html",
+        "agente": "inbox/_context_agente.html",
+    }
+
+    def get(self, request, public_id):
+        conversation = _scoped_conversation(request, public_id)
+        tab = (request.GET.get("tab") or "contacto").strip()
+        if tab not in self.templates:
+            tab = "contacto"
+        return render(
+            request,
+            self.templates[tab],
+            _context_tab_context(request, conversation, tab),
+        )
+
+
+class ConversationResumeAIView(TenantPermissionRequiredMixin, View):
+    """Reautoriza a IA na conversa depois de um handoff (remove pausa)."""
+
+    permission_key = "inbox.reply"
+    http_method_names = ["post"]
+
+    def post(self, request, public_id):
+        conversation = _scoped_conversation(request, public_id)
+        try:
+            inbox_services.resume_ai_conversation(
+                tenant=request.tenant,
+                conversation=conversation,
+                actor=request.user,
+                organization=request.organization,
+                membership=request.membership,
+            )
+        except ValidationError as exc:
+            messages.error(request, " ".join(exc.messages))
+        else:
+            messages.success(request, "IA reautorizada nesta conversa.")
+        return redirect("inbox:conversation_detail", public_id=conversation.public_id)
 
 
 # --- Acções sobre a conversa ------------------------------------------------

@@ -102,6 +102,39 @@ def send_reminder(self, *, tenant_id, appointment_id):
     }
 
 
+@shared_task(
+    name="appointments.sync_google_calendar",
+    base=TenantTask,
+    bind=True,
+    max_retries=0,
+)
+def sync_google_calendar(self, *, tenant_id, appointment_id, action="update"):
+    """Sincroniza uma marcação com o Google Calendar (idempotente por eventId)."""
+    from . import google_sync
+
+    tenant = Tenant._default_manager.get(pk=tenant_id)
+    try:
+        with tenant_context(tenant):
+            appointment = _find_appointment(appointment_id)
+            if appointment is None:
+                return {"status": "missing", "appointment_id": appointment_id}
+            ok = google_sync.perform_sync(tenant, appointment, action)
+            appointment.refresh_from_db(fields=["sync_status", "status"])
+            return {
+                "status": "synced" if ok else "failed",
+                "appointment_id": appointment.pk,
+                "sync_status": appointment.sync_status,
+                "appointment_status": appointment.status,
+            }
+    except Exception:
+        logger.exception(
+            "Falha inesperada ao sincronizar marcação %s com Google Calendar (tenant %s).",
+            appointment_id,
+            tenant_id,
+        )
+        return {"status": "failed", "appointment_id": appointment_id}
+
+
 @shared_task(name="appointments.scan_reminders")
 def scan_reminders():
     """Tarefa periodica: agenda lembretes para todos os tenants activos."""

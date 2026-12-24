@@ -22,6 +22,16 @@ urlpatterns = [
         name="conversation_messages",
     ),
     path(
+        "<uuid:public_id>/context/",
+        inbox_views.ConversationContextView.as_view(),
+        name="conversation_context",
+    ),
+    path(
+        "<uuid:public_id>/ai/resume/",
+        inbox_views.ConversationResumeAIView.as_view(),
+        name="conversation_resume_ai",
+    ),
+    path(
         "<uuid:public_id>/send/",
         inbox_views.ConversationSendView.as_view(),
         name="conversation_send",

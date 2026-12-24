@@ -1,0 +1,179 @@
+{% extends "base/dashboard_base.html" %}
+{% load ui_tags %}
+{% block title %}{{ agent.name }} — Agente IA — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title=agent.name lead="Identidade, instruções, conhecimento, ferramentas, limites e histórico de execuções." breadcrumbs=breadcrumbs back_url=back_url back_label=back_label %}
+
+  <div class="mb-5 flex flex-wrap items-center gap-2">
+    <a href="{% url 'knowledge:home' %}" class="text-sm font-medium text-primary hover:underline">← Conhecimento &amp; IA</a>
+    {% if can_manage_agents %}
+      <a href="{% url 'knowledge:agent_edit' agent.public_id %}" class="ml-auto rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-primary">Editar agente</a>
+    {% endif %}
+  </div>
+
+  <div class="grid gap-4 xl:grid-cols-3">
+    <div class="space-y-4 xl:col-span-2">
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="agente-identidade">
+        <h2 id="agente-identidade" class="text-card-title font-semibold text-ink">Identidade e instruções</h2>
+        <dl class="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Estado</dt>
+            <dd class="mt-1">{% if agent.is_active %}{% include "components/data_display/status_badge.html" with label="Activo" variant="success" %}{% else %}{% include "components/data_display/status_badge.html" with label="Desactivado" variant="neutral" %}{% endif %}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Auto-atendimento IA</dt>
+            <dd class="mt-1 text-ink">{% if agent.auto_attendance %}Ligado{% else %}Em pausa (humano não afectado){% endif %}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Provider / modelo</dt>
+            <dd class="mt-1 text-ink">{{ agent.get_chat_provider_display }}{% if agent.chat_model %} · {{ agent.chat_model }}{% endif %}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Canal WhatsApp</dt>
+            <dd class="mt-1 text-ink">{% if agent.channel %}{{ agent.channel.name }}{% else %}Sem canal associado{% endif %}</dd>
+          </div>
+        </dl>
+        {% if agent.description %}<p class="mt-3 text-sm text-muted">{{ agent.description }}</p>{% endif %}
+        {% if agent.personality %}<p class="mt-2 text-sm text-ink"><span class="text-muted">Personalidade:</span> {{ agent.personality }}</p>{% endif %}
+        <div class="mt-4 border-t border-border pt-3">
+          <p class="text-xs uppercase tracking-wide text-muted">Instruções</p>
+          <p class="mt-1 whitespace-pre-line text-sm text-ink">{{ agent.instructions|default:"Sem instruções definidas." }}</p>
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="agente-ferramentas">
+        <h2 id="agente-ferramentas" class="text-card-title font-semibold text-ink">Ferramentas permitidas</h2>
+        <p class="mt-1 text-xs text-muted">As ferramentas executam operações reais (disponibilidade e marcações) no UmClique.</p>
+        <ul class="mt-3 space-y-2">
+          {% for tool in tool_definitions %}
+            <li class="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm">
+              <div>
+                <p class="font-medium text-ink">{{ tool.label }}</p>
+                <p class="text-xs text-muted">{{ tool.description }} <span class="font-mono">{{ tool.name }}</span></p>
+              </div>
+              {% if tool.name in allowed_tools %}
+                {% include "components/data_display/status_badge.html" with label="Permitida" variant="success" %}
+              {% else %}
+                {% include "components/data_display/status_badge.html" with label="Bloqueada" variant="neutral" %}
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="agente-limites">
+        <h2 id="agente-limites" class="text-card-title font-semibold text-ink">Limites e regras de transferência</h2>
+        <dl class="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+          <div><dt class="text-xs uppercase tracking-wide text-muted">Tokens / dia</dt><dd class="mt-1 text-ink tabular-nums">{{ agent.max_tokens_per_day }}</dd></div>
+          <div><dt class="text-xs uppercase tracking-wide text-muted">Contexto máximo</dt><dd class="mt-1 text-ink tabular-nums">{{ agent.max_context_tokens }}</dd></div>
+          <div><dt class="text-xs uppercase tracking-wide text-muted">Temperatura</dt><dd class="mt-1 text-ink tabular-nums">{{ agent.temperature }}</dd></div>
+        </dl>
+        <div class="mt-3 border-t border-border pt-3">
+          <p class="text-xs uppercase tracking-wide text-muted">Regras de transferência</p>
+          <p class="mt-1 whitespace-pre-wrap font-mono text-xs text-ink">{{ agent.handoff_rules|default:"{}" }}</p>
+          <p class="mt-1 text-xs text-muted">Sem contexto relevante, confiança insuficiente, limites atingidos ou sincronização falhada, a conversa é transferida para humano e a IA fica em pausa até ser reautorizada.</p>
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="agente-execucoes">
+        <h2 id="agente-execucoes" class="text-card-title font-semibold text-ink">Histórico de execuções</h2>
+        {% if executions %}
+          <div class="mt-3 overflow-x-auto">
+            <table class="min-w-full divide-y divide-border text-sm">
+              <thead class="text-left text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th class="px-2 py-2 font-medium">Data</th>
+                  <th class="px-2 py-2 font-medium">Tipo</th>
+                  <th class="px-2 py-2 font-medium">Estado</th>
+                  <th class="px-2 py-2 font-medium">Tokens</th>
+                  <th class="px-2 py-2 font-medium">Latência</th>
+                  <th class="px-2 py-2 font-medium">Fontes / ferramentas</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border">
+                {% for execution in executions %}
+                  <tr class="align-top">
+                    <td class="whitespace-nowrap px-2 py-2 text-xs text-muted">{{ execution.created_at|date:"d/m/Y H:i:s" }}<br><span>{{ execution.get_trigger_display }}</span></td>
+                    <td class="whitespace-nowrap px-2 py-2">{% include "components/data_display/status_badge.html" with label=execution.get_execution_type_display variant="neutral" %}</td>
+                    <td class="whitespace-nowrap px-2 py-2">{% include "components/data_display/status_badge.html" with label=execution.get_status_display variant=execution.status_variant %}</td>
+                    <td class="whitespace-nowrap px-2 py-2 text-xs tabular-nums text-muted">{{ execution.prompt_tokens }}+{{ execution.completion_tokens }}</td>
+                    <td class="whitespace-nowrap px-2 py-2 text-xs tabular-nums text-muted">{{ execution.latency_ms }} ms</td>
+                    <td class="px-2 py-2 text-xs text-muted">
+                      {% if execution.tool_calls %}
+                        {% for call in execution.tool_calls %}<span class="block font-mono text-ink">{{ call.name }} · {{ call.status }}</span>{% endfor %}
+                      {% endif %}
+                      {% if execution.sources %}
+                        {% for source in execution.sources %}<span class="block">Fonte: {{ source.title }} ({{ source.score }})</span>{% endfor %}
+                      {% endif %}
+                      {% if execution.handoff_to %}<span class="block text-warning">Transferida para {{ execution.handoff_to.full_name|default:execution.handoff_to.email }}</span>{% endif %}
+                      {% if execution.error_message %}<span class="block text-danger">{{ execution.error_message }}</span>{% endif %}
+                      {% if not execution.tool_calls and not execution.sources and not execution.handoff_to and not execution.error_message %}—{% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="mt-3 text-sm text-muted">Ainda não existem execuções registadas para este agente.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <div class="space-y-4">
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="agente-conhecimento">
+        <h2 id="agente-conhecimento" class="text-card-title font-semibold text-ink">Indexação do conhecimento</h2>
+        {% if kb_state %}
+          <ul class="mt-3 space-y-3">
+            {% for item in kb_state %}
+              <li class="rounded-lg border border-border p-3 text-sm">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="font-medium text-ink">{{ item.kb.name }}</p>
+                  {% if item.indexed %}
+                    {% include "components/data_display/status_badge.html" with label="Indexada" variant="success" %}
+                  {% else %}
+                    {% include "components/data_display/status_badge.html" with label="Pendente" variant="warning" %}
+                  {% endif %}
+                </div>
+                <p class="mt-1 text-xs text-muted">{{ item.ready }}/{{ item.documents }} documentos prontos · {{ item.chunks }} segmentos indexados</p>
+                {% if not item.kb.is_active %}<p class="mt-1 text-xs text-warning">Base inactiva — não é usada nas respostas.</p>{% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="mt-3 text-sm text-muted">Este agente não tem bases de conhecimento autorizadas; qualquer resposta é transferida para humano.</p>
+        {% endif %}
+      </section>
+
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="agente-preview">
+        <h2 id="agente-preview" class="text-card-title font-semibold text-ink">Pré-visualização isolada</h2>
+        <p class="mt-1 text-xs text-muted">Usa dados fictícios e a base de conhecimento autorizada. Não envia mensagens reais nem executa ferramentas.</p>
+        {% if can_manage_agents %}
+          <form method="post" action="{% url 'knowledge:agent_detail' agent.public_id %}" class="mt-3 space-y-2">
+            {% csrf_token %}
+            <label for="{{ preview_form.query.id_for_label }}" class="sr-only">Pergunta de teste</label>
+            {{ preview_form.query }}
+            <button type="submit" class="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-primary-hover">Pré-visualizar</button>
+          </form>
+        {% else %}
+          <p class="mt-3 text-xs text-muted">Sem permissão para pré-visualizar.</p>
+        {% endif %}
+        {% if preview %}
+          <div class="mt-4 rounded-lg border border-border bg-background/60 p-3">
+            <p class="text-xs uppercase tracking-wide text-muted">Resposta simulada</p>
+            <p class="mt-1 whitespace-pre-wrap text-sm text-ink">{{ preview.answer }}</p>
+            {% if preview.handoff %}<p class="mt-2 text-xs text-warning">Resultado: transferiria para atendimento humano.</p>{% endif %}
+            {% if preview.tool %}<p class="mt-2 text-xs text-muted">Ferramenta detectada (não executada): <span class="font-mono">{{ preview.tool }}</span></p>{% endif %}
+            {% if preview.sources %}
+              <p class="mt-2 text-xs uppercase tracking-wide text-muted">Fontes autorizadas</p>
+              <ul class="mt-1 space-y-1 text-xs text-muted">
+                {% for source in preview.sources %}<li>{{ source.title }} · relevância {{ source.score }}</li>{% endfor %}
+              </ul>
+            {% endif %}
+            <p class="mt-2 text-[11px] text-muted">Pré-visualização isolada — nenhuma mensagem foi enviada.</p>
+          </div>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+{% endblock %}

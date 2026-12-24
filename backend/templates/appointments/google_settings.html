@@ -1,0 +1,213 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Google Calendar — Marcações — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title="Google Calendar" lead="Ligação OAuth 2.0, calendários autorizados e associações explícitas a profissionais." breadcrumbs=breadcrumbs back_url=back_url back_label=back_label %}
+  {% include "appointments/_tabs.html" %}
+
+  {% if simulated %}
+    <div class="mb-5 rounded-lg border border-warning bg-warning-bg p-4 text-sm text-ink">
+      <p class="font-medium">Modo simulado activo</p>
+      <p class="mt-1 text-xs text-muted">Nenhuma chamada real ao Google é feita neste ambiente. O fluxo OAuth, eventos e períodos ocupados são simulados localmente para validação.</p>
+    </div>
+  {% endif %}
+
+  <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <p class="max-w-3xl text-sm text-muted">
+      O UmClique é a fonte de verdade das marcações. A leitura de disponibilidade (free/busy) e a escrita de eventos usam apenas os calendários explicitamente associados.
+      Um calendário pessoal nunca é escrito sem associação explícita.
+    </p>
+    <a href="{% url 'appointments:agenda' %}" class="rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-primary">← Voltar à agenda</a>
+  </div>
+
+  <div class="grid gap-4 xl:grid-cols-3">
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card xl:col-span-2" aria-labelledby="google-ligacao">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="google-ligacao" class="text-card-title font-semibold text-ink">Estado da ligação</h2>
+          <p class="mt-1 text-xs text-muted">Credenciais cifradas e isoladas nesta organização. Tokens nunca são mostrados nem enviados ao agente de IA.</p>
+        </div>
+        {% if connection %}
+          {% include "components/data_display/status_badge.html" with label=connection.get_status_display variant=connection.status_variant %}
+        {% else %}
+          {% include "components/data_display/status_badge.html" with label="Não ligado" variant="neutral" %}
+        {% endif %}
+      </div>
+
+      {% if connection %}
+        <dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Conta Google</dt>
+            <dd class="mt-1 text-ink">{{ connection.google_account_email|default:"—" }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Credenciais</dt>
+            <dd class="mt-1 text-ink">{% if connection.has_credentials %}Guardadas (cifradas){% else %}Sem credenciais{% endif %}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Último sucesso</dt>
+            <dd class="mt-1 text-ink">{{ connection.last_success_at|date:"d/m/Y H:i:s"|default:"—" }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-muted">Ligado por</dt>
+            <dd class="mt-1 text-ink">{% if connection.connected_by %}{{ connection.connected_by.full_name|default:connection.connected_by.email }}{% else %}—{% endif %}</dd>
+          </div>
+          <div class="sm:col-span-2">
+            <dt class="text-xs uppercase tracking-wide text-muted">Último erro</dt>
+            <dd class="mt-1 text-ink">{% if connection.last_error %}<span class="text-danger">{{ connection.last_error }}</span>{% else %}Sem erros registados.{% endif %}</dd>
+          </div>
+          <div class="sm:col-span-2">
+            <dt class="text-xs uppercase tracking-wide text-muted">Scopes autorizados</dt>
+            <dd class="mt-1 break-all font-mono text-xs text-muted">{{ connection.scopes|default:"—" }}</dd>
+          </div>
+        </dl>
+      {% else %}
+        <p class="mt-4 text-sm text-muted">Ainda não existe ligação ao Google Calendar nesta organização.</p>
+      {% endif %}
+
+      {% if can_manage_google %}
+        <div class="mt-5 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+          {% if connection and connection.has_credentials and connection.status != "disconnected" %}
+            <a href="{% url 'appointments:google_oauth_start' %}" class="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-primary-hover">Reautorizar Google</a>
+            <form method="post" action="{% url 'appointments:google_test' %}">
+              {% csrf_token %}
+              <button type="submit" class="rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-primary">Testar ligação</button>
+            </form>
+            <form method="post" action="{% url 'appointments:google_disconnect' %}" onsubmit="return confirm('Desligar o Google Calendar e remover as credenciais guardadas?');">
+              {% csrf_token %}
+              <button type="submit" class="rounded-lg border border-danger/40 bg-danger-bg px-3 py-2 text-sm font-medium text-danger">Desligar</button>
+            </form>
+          {% else %}
+            <a href="{% url 'appointments:google_oauth_start' %}" class="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-primary-hover">Ligar Google Calendar</a>
+          {% endif %}
+          <p class="ml-auto text-xs text-muted">Redirect URI OAuth: <span class="break-all font-mono">{{ oauth_redirect_uri }}</span></p>
+        </div>
+      {% endif %}
+      {% if calendar_error %}
+        <p class="mt-3 rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-sm text-danger">{{ calendar_error }}</p>
+      {% endif %}
+    </section>
+
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="google-estado-sync">
+      <h2 id="google-estado-sync" class="text-card-title font-semibold text-ink">Regras de sincronização</h2>
+      <ul class="mt-3 space-y-2 text-sm text-muted">
+        <li class="flex gap-2"><span aria-hidden="true">•</span><span>As marcações são criadas e alteradas apenas no UmClique.</span></li>
+        <li class="flex gap-2"><span aria-hidden="true">•</span><span>Eventos Google externos bloqueiam disponibilidade, mas não são importados como marcações.</span></li>
+        <li class="flex gap-2"><span aria-hidden="true">•</span><span>Se a escrita obrigatória no Google falhar, a marcação fica pendente e a conversa é encaminhada para humano.</span></li>
+        <li class="flex gap-2"><span aria-hidden="true">•</span><span>A confirmação ao cliente só acontece depois de uma sincronização bem-sucedida.</span></li>
+        <li class="flex gap-2"><span aria-hidden="true">•</span><span>Repetições usam o mesmo ID de evento, sem duplicar eventos.</span></li>
+      </ul>
+    </section>
+  </div>
+
+  <section class="mt-4 rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="google-calendarios">
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <div>
+        <h2 id="google-calendarios" class="text-card-title font-semibold text-ink">Calendários disponíveis</h2>
+        <p class="mt-1 text-xs text-muted">Só calendários com permissão de escrita podem ser associados para sincronização.</p>
+      </div>
+    </div>
+    {% if calendars %}
+      <div class="mt-4 overflow-x-auto">
+        <table class="min-w-full divide-y divide-border text-sm">
+          <thead class="text-left text-xs uppercase tracking-wide text-muted">
+            <tr>
+              <th scope="col" class="px-3 py-2 font-medium">Calendário</th>
+              <th scope="col" class="px-3 py-2 font-medium">Fuso horário</th>
+              <th scope="col" class="px-3 py-2 font-medium">Acesso</th>
+              <th scope="col" class="px-3 py-2 font-medium">Profissionais associados</th>
+              <th scope="col" class="px-3 py-2 font-medium"><span class="sr-only">Associar</span></th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-border align-top">
+            {% for calendar in calendars %}
+              <tr>
+                <td class="px-3 py-3">
+                  <p class="font-medium text-ink">{{ calendar.summary|default:calendar.id }}</p>
+                  <p class="break-all font-mono text-xs text-muted">{{ calendar.id }}{% if calendar.primary %} · principal{% endif %}</p>
+                </td>
+                <td class="whitespace-nowrap px-3 py-3 text-ink">{{ calendar.timezone|default:"—" }}</td>
+                <td class="whitespace-nowrap px-3 py-3">
+                  {% if calendar.can_write %}
+                    {% include "components/data_display/status_badge.html" with label=calendar.access_role variant="success" %}
+                  {% else %}
+                    {% include "components/data_display/status_badge.html" with label="Apenas leitura · não elegível" variant="warning" %}
+                  {% endif %}
+                </td>
+                <td class="px-3 py-3 text-xs text-muted">
+                  {% if calendar.linked_professionals %}{{ calendar.linked_professionals|join:", " }}{% else %}—{% endif %}
+                </td>
+                <td class="px-3 py-3 text-right">
+                  {% if can_manage_google and connection and calendar.can_write %}
+                    <form method="post" action="{% url 'appointments:google_calendar_associate' %}" class="flex flex-wrap items-center justify-end gap-2">
+                      {% csrf_token %}
+                      <input type="hidden" name="google_calendar_id" value="{{ calendar.id }}">
+                      <label for="associate-{{ forloop.counter }}" class="sr-only">Profissional</label>
+                      <select id="associate-{{ forloop.counter }}" name="professional" class="min-w-40 text-sm">
+                        <option value="">Escolher profissional…</option>
+                        {% for professional in professionals %}
+                          <option value="{{ professional.pk }}">{{ professional.full_name }}</option>
+                        {% endfor %}
+                      </select>
+                      <button type="submit" class="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-primary">Associar</button>
+                    </form>
+                  {% else %}
+                    <span class="text-xs text-muted">—</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="mt-4 text-sm text-muted">Sem calendários disponíveis. Liga o Google Calendar (ou reautoriza) para consultar os calendários.</p>
+    {% endif %}
+  </section>
+
+  <section class="mt-4 rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="google-associacoes">
+    <h2 id="google-associacoes" class="text-card-title font-semibold text-ink">Associações explícitas</h2>
+    <p class="mt-1 text-xs text-muted">Cada profissional só sincroniza com os calendários aqui associados. Sem associação, não há escrita no Google.</p>
+    {% if links %}
+      <div class="mt-4 overflow-x-auto">
+        <table class="min-w-full divide-y divide-border text-sm">
+          <thead class="text-left text-xs uppercase tracking-wide text-muted">
+            <tr>
+              <th scope="col" class="px-3 py-2 font-medium">Profissional</th>
+              <th scope="col" class="px-3 py-2 font-medium">Calendário</th>
+              <th scope="col" class="px-3 py-2 font-medium">Estado</th>
+              <th scope="col" class="px-3 py-2 font-medium"><span class="sr-only">Acções</span></th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-border">
+            {% for link in links %}
+              <tr>
+                <td class="px-3 py-3 font-medium text-ink">{{ link.professional.full_name }}</td>
+                <td class="px-3 py-3">
+                  <p class="text-ink">{{ link.summary|default:link.google_calendar_id }}</p>
+                  <p class="break-all font-mono text-xs text-muted">{{ link.google_calendar_id }}</p>
+                </td>
+                <td class="whitespace-nowrap px-3 py-3">
+                  {% if link.is_active %}
+                    {% include "components/data_display/status_badge.html" with label="Associada" variant="success" %}
+                  {% else %}
+                    {% include "components/data_display/status_badge.html" with label="Inactiva" variant="neutral" %}
+                  {% endif %}
+                </td>
+                <td class="px-3 py-3 text-right">
+                  {% if can_manage_google %}
+                    <form method="post" action="{% url 'appointments:google_calendar_remove' link.pk %}" onsubmit="return confirm('Remover esta associação de calendário?');">
+                      {% csrf_token %}
+                      <button type="submit" class="text-sm font-medium text-danger hover:underline">Remover</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="mt-4 text-sm text-muted">Ainda não existem calendários associados a profissionais.</p>
+    {% endif %}
+  </section>
+{% endblock %}

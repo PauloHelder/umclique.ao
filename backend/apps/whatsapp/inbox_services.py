@@ -264,15 +264,69 @@ def reply_to_conversation(
         raise ValidationError("A mensagem não pode estar vazia.")
     if len(body) > 4096:
         raise ValidationError("A mensagem não pode ter mais de 4096 caracteres.")
-    return whatsapp_services.send_message(
-        tenant=tenant,
-        conversation=conversation,
-        sender=actor,
-        body=body,
-        message_type=Message.MessageType.TEXT,
-        client_message_id=client_message_id,
-        sender_type=Message.SenderType.AGENT,
-    )
+    with tenant_context(tenant):
+        message = whatsapp_services.send_message(
+            tenant=tenant,
+            conversation=conversation,
+            sender=actor,
+            body=body,
+            message_type=Message.MessageType.TEXT,
+            client_message_id=client_message_id,
+            sender_type=Message.SenderType.AGENT,
+        )
+        # Uma resposta humana pausa respostas automáticas tardias da IA.
+        Conversation.objects.filter(pk=conversation.pk).update(
+            ai_paused=True, updated_at=timezone.now()
+        )
+        conversation.ai_paused = True
+        return message
+
+
+def resume_ai_conversation(
+    *,
+    tenant,
+    conversation: Conversation,
+    actor,
+    organization=None,
+    membership=None,
+) -> Conversation:
+    """Reautoriza a IA na conversa depois de um handoff (remove pausa e atribuição)."""
+    _assert_tenant(tenant, conversation, "A conversa")
+    with tenant_context(tenant):
+        organization = _resolve_organization(tenant, organization)
+        _require_permission(tenant, actor, membership, "inbox.reply", organization)
+        with transaction.atomic():
+            current = (
+                Conversation.objects.select_for_update(of=("self",))
+                .select_related("contact", "channel", "assigned_to")
+                .get(pk=conversation.pk)
+            )
+            previous_assignee = current.assigned_to
+            current.ai_paused = False
+            current.assigned_to = None
+            update_fields = ["ai_paused", "assigned_to", "updated_at"]
+            if current.status == Conversation.Status.PENDING:
+                current.status = Conversation.Status.OPEN
+                update_fields.append("status")
+            current.save(update_fields=update_fields)
+            if previous_assignee is not None:
+                ConversationAssignment.objects.create(
+                    tenant=tenant,
+                    conversation=current,
+                    from_user=previous_assignee,
+                    to_user=None,
+                    action=ConversationAssignment.Action.UNASSIGNED,
+                    actor=actor,
+                )
+            log_activity(
+                tenant=tenant,
+                contact=current.contact,
+                type=Activity.Type.EDIT,
+                description="IA reautorizada na conversa (atendimento automático retomado).",
+                actor=actor,
+                metadata={"conversation_id": str(current.public_id), "ai_paused": False},
+            )
+            return current
 
 
 def add_internal_note(

@@ -29,9 +29,10 @@ services:
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/')"]
       interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 15s
+      timeout: 20s
+      retries: 5
+      # Arranque lento em bind-mount Windows (imports + system checks): dar margem.
+      start_period: 180s
 
   worker:
     build:

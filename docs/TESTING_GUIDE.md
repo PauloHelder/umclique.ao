@@ -132,9 +132,14 @@ proteger as credenciais.
 5. **Marcações:** criar serviço, profissional e horário; criar uma marcação dentro do horário,
    confirmar, remarcar, cancelar e consultar histórico. Tentar duplicar o horário e confirmar
    conflito HTTP 409.
-6. **Conhecimento/IA:** criar base, carregar TXT/DOCX/PDF pesquisável, aguardar Celery,
-   confirmar estado `ready`, criar agente com essa base, testar resposta e handoff. Desactivar
-   o agente e confirmar que não executa.
+6. **Conhecimento/IA:** configurar embeddings para a organização (OpenAI, Gemini ou Ollama),
+   criar base, carregar TXT/DOCX/PDF pesquisável, aguardar Celery e confirmar estado `ready`.
+   Criar agente com provider/modelo/chave e associar a base. Para teste WhatsApp, associar um
+   canal de teste, activar o agente e enviar uma mensagem inbound controlada: verificar a
+   execução IA e a resposta. Conversas atribuídas a humanos não recebem resposta automática;
+   sem contexto relevante, o agente faz handoff. Reindexar documentos após mudar embeddings.
+   Desactivar o agente e confirmar que não executa. Não testar providers reais em produção
+   com dados de clientes; usar settings simuladas ou um canal de sandbox/teste.
 7. **Marketing:** criar lista/segmento, atribuir consentimento `opted_in`, criar campanha,
    agendar/cancelar, enviar e consultar métricas. Repetir com contacto sem consentimento e
    confirmar que é ignorado. Testar `STOP`/`PARAR` ou link de cancelamento.
@@ -180,3 +185,29 @@ endpoints de superadmin.
 - **Produção:** deploy Easypanel, domínio/SSL, backups agendados, restore em base isolada,
   Sentry e monitorização precisam de execução no ambiente alvo. Ver
   [`DEPLOYMENT.md`](DEPLOYMENT.md) e [`OPERATIONS.md`](OPERATIONS.md).
+
+## 8. Testes do Sprint (aceitação) e métricas de validação
+
+Os cenários de aceitação do addendum do PRD estão em
+`backend/tests/test_sprint_acceptance.py` (correr com os comandos da secção 5):
+
+- webhook sintético → uma conversa, uma resposta da IA e replay idempotente;
+- handoff sem resposta tardia + reautorização humana;
+- resposta só com fontes da KB do próprio tenant, sem preço inventado;
+- reserva com opções reais e evento Google apenas após resultado consistente;
+- Google indisponível → pendente/sem confirmação falsa;
+- conflito no mesmo recurso (uma reserva vence, a outra vê alternativas) e evento
+  externo a bloquear horários;
+- retry único sem duplicar eventos; remarcar/cancelar actualizam evento, histórico
+  e invalidam lembretes;
+- isolamento multi-tenant e credenciais Google cifradas sem exposição em HTML;
+- Omnichat: off-canvas 400px, separadores, fragmentos HTMX, fecho por `Esc`/botão,
+  contexto preservado e vista mobile.
+
+**Métricas de validação em staging (separadas das métricas de negócio):** o addendum
+do PRD (secção 15A) define as métricas por categoria — ACK do webhook, execução da
+fila, latência do modelo (`AIAgentExecution.latency_ms`), consulta de disponibilidade,
+sincronização externa (`sync_*`) e entrega de mensagens. O ambiente de validação é
+**simulado** (`GOOGLE_CALENDAR_SIMULATE=True`, `AI_PROVIDER_SIMULATE=True`), sem
+clientes reais: latências/custos reais do Google e dos LLMs só podem ser reportados
+depois de ambiente real configurado.

@@ -308,6 +308,8 @@ class Conversation(TenantModel):
         related_name="assigned_conversations",
     )
     is_unread = models.BooleanField(default=False)
+    # Quando a IA transfere para humano, deixa de responder até ser re-autorizada.
+    ai_paused = models.BooleanField(default=False)
     last_message_at = models.DateTimeField(blank=True, null=True)
     last_message_preview = models.CharField(max_length=255, blank=True)
     first_response_at = models.DateTimeField(blank=True, null=True)

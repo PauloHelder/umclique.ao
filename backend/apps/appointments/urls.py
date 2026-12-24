@@ -68,6 +68,41 @@ urlpatterns = [
         name="availability_delete",
     ),
     path(
+        "google/",
+        views.GoogleCalendarSettingsView.as_view(),
+        name="google_settings",
+    ),
+    path(
+        "google/connect/",
+        views.GoogleOAuthStartView.as_view(),
+        name="google_oauth_start",
+    ),
+    path(
+        "google/callback/",
+        views.GoogleOAuthCallbackView.as_view(),
+        name="google_oauth_callback",
+    ),
+    path(
+        "google/disconnect/",
+        views.GoogleCalendarDisconnectView.as_view(),
+        name="google_disconnect",
+    ),
+    path(
+        "google/test/",
+        views.GoogleCalendarTestView.as_view(),
+        name="google_test",
+    ),
+    path(
+        "google/calendars/associate/",
+        views.GoogleCalendarAssociateView.as_view(),
+        name="google_calendar_associate",
+    ),
+    path(
+        "google/calendars/<int:pk>/remove/",
+        views.GoogleCalendarAssociationRemoveView.as_view(),
+        name="google_calendar_remove",
+    ),
+    path(
         "<uuid:public_id>/",
         views.AppointmentDetailView.as_view(),
         name="appointment_detail",
@@ -101,5 +136,10 @@ urlpatterns = [
         "<uuid:public_id>/remind/",
         views.AppointmentRemindView.as_view(),
         name="appointment_remind",
+    ),
+    path(
+        "<uuid:public_id>/sync/retry/",
+        views.AppointmentSyncRetryView.as_view(),
+        name="appointment_sync_retry",
     ),
 ]

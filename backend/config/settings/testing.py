@@ -15,6 +15,7 @@ CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
 MARKETING_CAMPAIGN_SIMULATE = True
 AI_PROVIDER_SIMULATE = True
+GOOGLE_CALENDAR_SIMULATE = True
 
 # Hash de passwords rápido — só em testes.
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]

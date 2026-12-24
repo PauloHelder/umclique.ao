@@ -9,6 +9,16 @@ urlpatterns = [
     path("channels/", views.ChannelListView.as_view(), name="channel_list"),
     path("channels/new/", views.ChannelCreateView.as_view(), name="channel_create"),
     path(
+        "channels/<uuid:public_id>/",
+        views.ChannelDetailView.as_view(),
+        name="channel_detail",
+    ),
+    path(
+        "channels/<uuid:public_id>/agent/",
+        views.ChannelAgentUpdateView.as_view(),
+        name="channel_agent_update",
+    ),
+    path(
         "channels/<uuid:public_id>/edit/", views.ChannelUpdateView.as_view(), name="channel_update"
     ),
     path("channels/<uuid:public_id>/sync/", views.ChannelSyncView.as_view(), name="channel_sync"),

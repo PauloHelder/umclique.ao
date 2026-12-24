@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 
 from apps.core.api.pagination import StandardPagination
 from apps.organizations.api.permissions import ActiveOrganizationPermission, HasPermissionKey
+from apps.whatsapp.models import Channel
 
 from . import services
 from .models import (
@@ -166,11 +167,28 @@ class AIAgentListAPIView(APIView):
         paginator = StandardPagination()
         page = paginator.paginate_queryset(qs, request, view=self)
         return paginator.get_paginated_response([
-            {"id": a.id, "public_id": str(a.public_id), "name": a.name, "is_active": a.is_active, "knowledge_base_ids": list(a.knowledge_bases.values_list("id", flat=True))}
+            {
+                "id": a.id,
+                "public_id": str(a.public_id),
+                "name": a.name,
+                "is_active": a.is_active,
+                "chat_provider": a.chat_provider,
+                "chat_model": a.chat_model,
+                "channel_id": a.channel_id,
+                "knowledge_base_ids": list(
+                    a.knowledge_bases.values_list("id", flat=True)
+                ),
+            }
             for a in page
         ])
 
     def post(self, request):
+        channel = None
+        channel_id = request.data.get("channel_id")
+        if channel_id not in (None, ""):
+            channel = get_object_or_404(
+                Channel.objects.filter(tenant=request.tenant), pk=channel_id
+            )
         try:
             agent = services.create_agent(
                 tenant=request.tenant,
@@ -180,6 +198,18 @@ class AIAgentListAPIView(APIView):
                 instructions=request.data.get("instructions", ""),
                 description=request.data.get("description", ""),
                 personality=request.data.get("personality", ""),
+                chat_provider=request.data.get(
+                    "chat_provider", AIAgent.ChatProvider.LEGACY
+                ),
+                chat_model=request.data.get("chat_model", ""),
+                chat_base_url=request.data.get("chat_base_url", ""),
+                chat_api_key=request.data.get("chat_api_key", ""),
+                channel=channel,
+                temperature=request.data.get("temperature", "0.30"),
+                max_tokens_per_day=request.data.get("max_tokens_per_day", 50000),
+                max_context_tokens=request.data.get("max_context_tokens", 8192),
+                input_cost_per_1k=request.data.get("input_cost_per_1k", 0),
+                output_cost_per_1k=request.data.get("output_cost_per_1k", 0),
                 knowledge_base_ids=request.data.get("knowledge_base_ids") or [],
                 is_active=request.data.get("is_active", True),
             )
@@ -187,7 +217,18 @@ class AIAgentListAPIView(APIView):
             return _err(exc)
         except DjangoPermissionDenied as exc:
             return Response({"error": {"code": "forbidden", "message": str(exc), "details": {}}}, status=403)
-        return Response({"id": agent.id, "public_id": str(agent.public_id), "name": agent.name, "is_active": agent.is_active}, status=201)
+        return Response(
+            {
+                "id": agent.id,
+                "public_id": str(agent.public_id),
+                "name": agent.name,
+                "is_active": agent.is_active,
+                "chat_provider": agent.chat_provider,
+                "chat_model": agent.chat_model,
+                "channel_id": agent.channel_id,
+            },
+            status=201,
+        )
 
 
 class AIAgentRunAPIView(APIView):
@@ -220,9 +261,34 @@ class AIAgentDetailAPIView(APIView):
     def patch(self, request, public_id):
         agent = get_object_or_404(AIAgent.objects.filter(tenant=request.tenant), public_id=public_id)
         fields = {}
-        for key in ("name", "instructions", "description", "personality", "is_active", "max_tokens_per_day", "temperature", "handoff_rules"):
+        for key in (
+            "name",
+            "instructions",
+            "description",
+            "personality",
+            "is_active",
+            "max_tokens_per_day",
+            "temperature",
+            "handoff_rules",
+            "chat_provider",
+            "chat_model",
+            "chat_base_url",
+            "chat_api_key",
+            "max_context_tokens",
+            "input_cost_per_1k",
+            "output_cost_per_1k",
+        ):
             if key in request.data:
                 fields[key] = request.data.get(key)
+        if "channel_id" in request.data:
+            channel_id = request.data.get("channel_id")
+            fields["channel"] = (
+                get_object_or_404(
+                    Channel.objects.filter(tenant=request.tenant), pk=channel_id
+                )
+                if channel_id not in (None, "")
+                else None
+            )
         if "knowledge_base_ids" in request.data:
             fields["knowledge_base_ids"] = request.data.get("knowledge_base_ids") or []
         try:
@@ -241,6 +307,9 @@ class AIAgentDetailAPIView(APIView):
             "public_id": str(agent.public_id),
             "name": agent.name,
             "is_active": agent.is_active,
+            "chat_provider": agent.chat_provider,
+            "chat_model": agent.chat_model,
+            "channel_id": agent.channel_id,
             "max_tokens_per_day": agent.max_tokens_per_day,
             "temperature": str(agent.temperature),
             "knowledge_base_ids": list(agent.knowledge_bases.values_list("id", flat=True)),

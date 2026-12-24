@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 from django.views.generic import ListView, TemplateView
@@ -181,7 +182,131 @@ class ChannelSyncView(TenantPermissionRequiredMixin, View):
                 request,
                 f"Estado do canal actualizado ({result.status}).",
             )
+        target = (request.POST.get("next") or "").strip()
+        if target.startswith("/") and not target.startswith("//"):
+            return redirect(target)
         return redirect("whatsapp:channel_list")
+
+
+class ChannelDetailView(TenantPermissionRequiredMixin, View):
+    permission_key = "channels.view"
+    template_name = "whatsapp/channels/detail.html"
+
+    def get(self, request, public_id):
+        from apps.knowledge.models import AIAgent
+
+        channel = _channel_for(request, public_id)
+        account = getattr(channel, "whatsapp_account", None)
+        failed_messages = (
+            Message.objects.filter(
+                conversation__channel=channel,
+                status=Message.Status.FAILED,
+            )
+            .select_related("conversation__contact")
+            .order_by("-created_at", "-id")[:10]
+        )
+        events = list(
+            WebhookEvent.objects.filter(channel=channel)
+            .order_by("-received_at", "-id")[:10]
+        )
+        error_events = [event for event in events if event.process_status == WebhookEvent.ProcessStatus.FAILED]
+        agents = list(
+            AIAgent.objects.filter(tenant=request.tenant)
+            .select_related("channel")
+            .order_by("name", "id")
+        )
+        agent = next((item for item in agents if item.channel_id == channel.pk and item.is_active), None)
+        if agent is None:
+            agent = next((item for item in agents if item.channel_id == channel.pk), None)
+        webhook_name = (
+            "webhook_meta_whatsapp"
+            if account is not None and account.provider == WhatsAppAccount.Provider.META_CLOUD
+            else "webhook_evolution"
+        )
+        webhook_url = request.build_absolute_uri(reverse(webhook_name))
+        context = {
+            "channel": channel,
+            "account": account,
+            "agents": agents,
+            "associated_agent": agent,
+            "failed_messages": failed_messages,
+            "events": events,
+            "error_events": error_events,
+            "webhook_url": webhook_url,
+            "can_manage_agents": _can(request, "ai_agents.manage"),
+            "next_url": request.get_full_path(),
+            **_tab_context(request, "channels"),
+        }
+        return render(request, self.template_name, context)
+
+
+class ChannelAgentUpdateView(TenantPermissionRequiredMixin, View):
+    permission_key = "ai_agents.manage"
+    http_method_names = ["post"]
+
+    def post(self, request, public_id):
+        from apps.knowledge import services as knowledge_services
+        from apps.knowledge.models import AIAgent
+
+        channel = _channel_for(request, public_id)
+        action = (request.POST.get("action") or "associate").strip()
+        try:
+            if action == "toggle_auto":
+                agent = AIAgent.objects.filter(
+                    tenant=request.tenant, channel=channel
+                ).order_by("-is_active", "id").first()
+                if agent is None:
+                    raise ValidationError("Este canal não tem agente de IA associado.")
+                agent = knowledge_services.update_agent(
+                    tenant=request.tenant,
+                    agent=agent,
+                    actor=request.user,
+                    membership=request.membership,
+                    auto_attendance=not agent.auto_attendance,
+                )
+                state = "ligado" if agent.auto_attendance else "em pausa"
+                messages.success(
+                    request,
+                    f"Auto-atendimento por IA {state}. O atendimento humano não foi afectado.",
+                )
+            else:
+                raw_agent = (request.POST.get("agent") or "").strip()
+                auto = request.POST.get("auto_attendance") in ("1", "on", "true", "True")
+                selected = None
+                if raw_agent:
+                    selected = AIAgent.objects.filter(
+                        tenant=request.tenant, public_id=raw_agent
+                    ).first()
+                    if selected is None:
+                        raise ValidationError("Agente de IA inválido.")
+                for other in AIAgent.objects.filter(tenant=request.tenant, channel=channel):
+                    if selected is not None and other.pk == selected.pk:
+                        continue
+                    knowledge_services.update_agent(
+                        tenant=request.tenant,
+                        agent=other,
+                        actor=request.user,
+                        membership=request.membership,
+                        channel=None,
+                    )
+                if selected is not None:
+                    knowledge_services.update_agent(
+                        tenant=request.tenant,
+                        agent=selected,
+                        actor=request.user,
+                        membership=request.membership,
+                        channel=channel,
+                        auto_attendance=auto,
+                    )
+                    messages.success(
+                        request,
+                        f"Agente «{selected.name}» associado ao canal (auto-atendimento {'ligado' if auto else 'em pausa'}).",
+                    )
+                else:
+                    messages.success(request, "Agente de IA desassociado do canal.")
+        except ValidationError as exc:
+            messages.error(request, " ".join(exc.messages))
+        return redirect("whatsapp:channel_detail", public_id=channel.public_id)
 
 
 class ChannelToggleView(TenantPermissionRequiredMixin, View):

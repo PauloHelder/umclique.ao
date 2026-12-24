@@ -1,0 +1,206 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}{{ channel.name }} — Canal WhatsApp — umclique{% endblock %}
+{% block content %}
+  {% include "components/layout/page_intro.html" with title=channel.name lead="Detalhe do canal, credenciais protegidas, webhook, ligação e agente de IA associado." %}
+  {% include "whatsapp/_tabs.html" %}
+
+  <div class="mb-5 flex flex-wrap items-center gap-2">
+    <a href="{% url 'whatsapp:channel_list' %}" class="text-sm font-medium text-primary hover:underline">← Voltar aos canais</a>
+    <span class="flex-1"></span>
+    {% if can_manage_channels %}
+      <a href="{% url 'whatsapp:channel_update' channel.public_id %}" class="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-primary">Editar canal</a>
+    {% endif %}
+  </div>
+
+  <div class="grid gap-4 xl:grid-cols-3">
+    <div class="space-y-4 xl:col-span-2">
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="canal-estado">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="canal-estado" class="text-card-title font-semibold text-ink">Estado da ligação</h2>
+            <p class="mt-1 text-sm text-muted">{{ channel.get_type_display }} · {% if channel.is_active %}Canal activo{% else %}Canal desactivado{% endif %}</p>
+          </div>
+          {% include "components/data_display/status_badge.html" with label=channel.get_status_display variant=channel.status_variant %}
+        </div>
+        {% if account %}
+          <dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+            <div>
+              <dt class="text-xs uppercase tracking-wide text-muted">Provedor</dt>
+              <dd class="mt-1 text-ink">{{ account.get_provider_display }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs uppercase tracking-wide text-muted">Número / Instância</dt>
+              <dd class="mt-1 text-ink">
+                {% if account.provider == "meta_cloud" %}
+                  <span class="font-mono text-xs">{{ account.phone_number_id|default:"—" }}</span>
+                  {% if account.display_phone %}<span class="block text-xs text-muted">{{ account.display_phone }}</span>{% endif %}
+                {% else %}
+                  <span class="font-mono text-xs">{{ account.instance_name|default:"—" }}</span>
+                  {% if account.base_url %}<span class="block break-all text-xs text-muted">{{ account.base_url }}</span>{% endif %}
+                {% endif %}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-xs uppercase tracking-wide text-muted">Última sincronização</dt>
+              <dd class="mt-1 text-ink">{{ account.last_sync_at|date:"d/m/Y H:i"|default:"—" }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs uppercase tracking-wide text-muted">Qualidade / Limite</dt>
+              <dd class="mt-1 text-ink">{{ account.quality_rating|default:"—" }}{% if account.messaging_limit_tier %} · tier {{ account.messaging_limit_tier }}{% endif %}</dd>
+            </div>
+          </dl>
+        {% else %}
+          <p class="mt-3 text-sm text-warning">Este canal ainda não tem conta WhatsApp configurada.</p>
+        {% endif %}
+        {% if can_manage_channels %}
+          <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+            <form method="post" action="{% url 'whatsapp:channel_sync' channel.public_id %}">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ next_url }}">
+              <button type="submit" class="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-primary-hover">Testar ligação</button>
+            </form>
+            <form method="post" action="{% url 'whatsapp:channel_toggle' channel.public_id %}">
+              {% csrf_token %}
+              <button type="submit" class="rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-primary">{% if channel.is_active %}Desactivar canal{% else %}Activar canal{% endif %}</button>
+            </form>
+          </div>
+        {% endif %}
+      </section>
+
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="canal-credenciais">
+        <h2 id="canal-credenciais" class="text-card-title font-semibold text-ink">Credenciais protegidas</h2>
+        <p class="mt-1 text-xs text-muted">Os segredos são guardados cifrados e nunca são mostrados nem enviados ao agente de IA.</p>
+        {% if account %}
+          <dl class="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+            <div>
+              <dt class="text-xs uppercase tracking-wide text-muted">Token de acesso</dt>
+              <dd class="mt-1">
+                {% if account.has_token %}
+                  {% include "components/data_display/status_badge.html" with label="Configurado · ••••••••" variant="success" %}
+                  <span class="mt-1 block text-xs text-muted">Origem: {{ account.get_token_source_display }}</span>
+                {% else %}
+                  {% include "components/data_display/status_badge.html" with label="Não configurado" variant="warning" %}
+                {% endif %}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-xs uppercase tracking-wide text-muted">Segredo do webhook</dt>
+              <dd class="mt-1">
+                {% if account.has_webhook_secret %}
+                  {% include "components/data_display/status_badge.html" with label="Próprio · ••••••••" variant="info" %}
+                {% else %}
+                  {% include "components/data_display/status_badge.html" with label="Usa segredo do ambiente" variant="neutral" %}
+                {% endif %}
+              </dd>
+            </div>
+          </dl>
+        {% endif %}
+        <div class="mt-4 border-t border-border pt-3 text-sm">
+          <p class="text-xs uppercase tracking-wide text-muted">Configuração do webhook</p>
+          <p class="mt-1 break-all font-mono text-xs text-ink">{{ webhook_url }}</p>
+          <p class="mt-1 text-xs text-muted">
+            {% if account and account.provider == "meta_cloud" %}
+              Callback Meta WhatsApp Cloud API. Usa o token de verificação <code class="font-mono">META_WEBHOOK_VERIFY_TOKEN</code> e assinatura <code class="font-mono">X-Hub-Signature-256</code>.
+            {% else %}
+              Webhook Evolution API. Envia o segredo do canal no cabeçalho de autenticação configurado.
+            {% endif %}
+          </p>
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="canal-erros">
+        <h2 id="canal-erros" class="text-card-title font-semibold text-ink">Histórico de erros</h2>
+        {% if failed_messages or error_events %}
+          <ul class="mt-3 space-y-2 text-sm">
+            {% for message in failed_messages %}
+              <li class="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2">
+                <p class="font-medium text-danger">Mensagem falhou · {{ message.created_at|date:"d/m/Y H:i" }}</p>
+                <p class="text-xs text-ink">{{ message.conversation.contact.full_name }} — {{ message.error_message|default:"Erro no provedor." }}</p>
+              </li>
+            {% endfor %}
+            {% for event in error_events %}
+              <li class="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2">
+                <p class="font-medium text-danger">Webhook falhou · {{ event.received_at|date:"d/m/Y H:i" }}</p>
+                <p class="text-xs text-ink">{{ event.get_event_type_display }} — {{ event.error_message|default:"Erro no processamento." }}</p>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="mt-3 text-sm text-muted">Sem erros registados recentemente.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <div class="space-y-4">
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="canal-agente">
+        <h2 id="canal-agente" class="text-card-title font-semibold text-ink">Agente de IA e auto-atendimento</h2>
+        {% if associated_agent %}
+          <div class="mt-3 rounded-lg border border-border bg-background/50 p-3 text-sm">
+            <div class="flex items-center justify-between gap-2">
+              <a href="{% url 'knowledge:agent_detail' associated_agent.public_id %}" class="font-medium text-primary hover:underline">{{ associated_agent.name }}</a>
+              {% if associated_agent.is_active and associated_agent.auto_attendance %}
+                {% include "components/data_display/status_badge.html" with label="IA activa" variant="success" %}
+              {% elif associated_agent.is_active %}
+                {% include "components/data_display/status_badge.html" with label="IA em pausa" variant="warning" %}
+              {% else %}
+                {% include "components/data_display/status_badge.html" with label="Agente desactivado" variant="neutral" %}
+              {% endif %}
+            </div>
+            <p class="mt-1 text-xs text-muted">O auto-atendimento controla apenas respostas automáticas da IA; o atendimento humano no Inbox continua disponível.</p>
+          </div>
+          {% if can_manage_agents %}
+            <form method="post" action="{% url 'whatsapp:channel_agent_update' channel.public_id %}" class="mt-3">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="toggle_auto">
+              <button type="submit" class="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-primary">
+                {% if associated_agent.auto_attendance %}Pausar auto-atendimento IA{% else %}Retomar auto-atendimento IA{% endif %}
+              </button>
+            </form>
+          {% endif %}
+        {% else %}
+          <p class="mt-3 text-sm text-muted">Nenhum agente de IA associado a este canal.</p>
+        {% endif %}
+
+        {% if can_manage_agents %}
+          <form method="post" action="{% url 'whatsapp:channel_agent_update' channel.public_id %}" class="mt-4 space-y-3 border-t border-border pt-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="associate">
+            <div>
+              <label for="channel-agent" class="mb-1 block text-[13px] font-medium text-ink">Agente associado</label>
+              <select id="channel-agent" name="agent" class="w-full">
+                <option value="">— Sem agente —</option>
+                {% for agent in agents %}
+                  <option value="{{ agent.public_id }}"{% if associated_agent and associated_agent.pk == agent.pk %} selected{% endif %}>{{ agent.name }}{% if not agent.is_active %} (desactivado){% endif %}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <label class="flex items-center gap-2 text-sm text-ink">
+              <input type="checkbox" name="auto_attendance" value="1" class="size-4 rounded border-border"{% if not associated_agent or associated_agent.auto_attendance %} checked{% endif %}>
+              Auto-atendimento por IA ligado
+            </label>
+            <button type="submit" class="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-primary-hover">Guardar associação</button>
+          </form>
+        {% endif %}
+      </section>
+
+      <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="canal-eventos">
+        <h2 id="canal-eventos" class="text-card-title font-semibold text-ink">Últimos eventos</h2>
+        {% if events %}
+          <ul class="mt-3 space-y-2 text-xs">
+            {% for event in events %}
+              <li class="flex items-start justify-between gap-2 border-b border-border pb-2 last:border-0 last:pb-0">
+                <div>
+                  <p class="font-medium text-ink">{{ event.get_event_type_display }}</p>
+                  <p class="text-muted">{{ event.received_at|date:"d/m/Y H:i:s" }}{% if event.error_message %} · {{ event.error_message|truncatechars:80 }}{% endif %}</p>
+                </div>
+                {% include "components/data_display/status_badge.html" with label=event.get_process_status_display variant=event.status_variant %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="mt-3 text-sm text-muted">Ainda não há eventos de webhook para este canal.</p>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+{% endblock %}

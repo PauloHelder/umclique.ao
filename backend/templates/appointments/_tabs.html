@@ -4,5 +4,6 @@
     <a href="{% url 'appointments:service_list' %}" class="rounded-lg px-3 py-2 text-sm font-medium transition {% if active_tab == 'services' %}bg-accent-light text-primary{% else %}text-muted hover:text-ink{% endif %}"{% if active_tab == 'services' %} aria-current="page"{% endif %}>Serviços</a>
     <a href="{% url 'appointments:professional_list' %}" class="rounded-lg px-3 py-2 text-sm font-medium transition {% if active_tab == 'professionals' %}bg-accent-light text-primary{% else %}text-muted hover:text-ink{% endif %}"{% if active_tab == 'professionals' %} aria-current="page"{% endif %}>Profissionais</a>
     <a href="{% url 'appointments:availability_list' %}" class="rounded-lg px-3 py-2 text-sm font-medium transition {% if active_tab == 'availability' %}bg-accent-light text-primary{% else %}text-muted hover:text-ink{% endif %}"{% if active_tab == 'availability' %} aria-current="page"{% endif %}>Disponibilidade</a>
+    <a href="{% url 'appointments:google_settings' %}" class="rounded-lg px-3 py-2 text-sm font-medium transition {% if active_tab == 'google' %}bg-accent-light text-primary{% else %}text-muted hover:text-ink{% endif %}"{% if active_tab == 'google' %} aria-current="page"{% endif %}>Google Calendar</a>
   {% endif %}
 </div>

@@ -1,0 +1,84 @@
+{% load ui_tags %}
+<div class="space-y-4">
+  <section aria-labelledby="contexto-agente">
+    <div class="flex items-center justify-between gap-2">
+      <h3 id="contexto-agente" class="text-card-title font-semibold text-ink">Agente IA do canal</h3>
+      {% if can_view_agent %}
+        <a href="{% url 'knowledge:agent_detail' agent.public_id %}" class="text-xs font-medium text-primary hover:underline">Ver agente</a>
+      {% endif %}
+    </div>
+    {% if agent %}
+      <div class="mt-3 rounded-lg border border-border bg-background/40 p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-sm font-medium text-ink">{{ agent.name }}</p>
+          {% if not agent.is_active %}
+            {% include "components/data_display/status_badge.html" with label="Inactivo" variant="neutral" %}
+          {% elif not agent.auto_attendance %}
+            {% include "components/data_display/status_badge.html" with label="Auto-atendimento desligado" variant="warning" %}
+          {% else %}
+            {% include "components/data_display/status_badge.html" with label="Auto-atendimento activo" variant="success" %}
+          {% endif %}
+        </div>
+        <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+          <dt class="text-muted">Modelo</dt>
+          <dd class="break-words text-ink">{{ agent.get_chat_provider_display }}{% if agent.chat_model %} · {{ agent.chat_model }}{% endif %}</dd>
+          <dt class="text-muted">Conhecimento</dt>
+          <dd class="text-ink">{{ agent.knowledge_bases.all|length }} base(s) associada(s)</dd>
+          <dt class="text-muted">Ferramentas</dt>
+          <dd class="text-ink">{{ agent.allowed_actions|length }} ferramenta(s) autorizada(s)</dd>
+          <dt class="text-muted">Limite diário</dt>
+          <dd class="text-ink tabular-nums">{{ agent.max_tokens_per_day }} tokens</dd>
+        </dl>
+      </div>
+    {% else %}
+      <p class="mt-2 text-sm text-muted">Não existe agente IA activo associado a este canal.</p>
+    {% endif %}
+  </section>
+
+  <section class="border-t border-border pt-4" aria-labelledby="contexto-ia-estado">
+    <h3 id="contexto-ia-estado" class="text-card-title font-semibold text-ink">Estado da automação</h3>
+    <div class="mt-2 space-y-2 text-sm">
+      {% if conversation.ai_paused %}
+        <p class="rounded-lg border border-warning/40 bg-warning-bg px-3 py-2 text-xs text-ink">A IA está pausada nesta conversa. O atendimento humano está activo e a IA não envia respostas tardias até ser reautorizada.</p>
+      {% elif conversation.assigned_to %}
+        <p class="rounded-lg border border-border bg-background/40 px-3 py-2 text-xs text-ink">Conversa atribuída a um humano. A IA não responde automaticamente enquanto existir atribuição humana.</p>
+      {% else %}
+        <p class="rounded-lg border border-border bg-background/40 px-3 py-2 text-xs text-muted">Sem pausa activa da IA nesta conversa.</p>
+      {% endif %}
+      {% if can_resume_ai %}
+        <form method="post" action="{% url 'inbox:conversation_resume_ai' conversation.public_id %}">
+          {% csrf_token %}
+          <button type="submit" class="inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-primary-hover hover:brightness-95">Reautorizar IA</button>
+        </form>
+        <p class="text-xs text-muted">Remove a pausa e a atribuição humana; as próximas mensagens voltam a ser tratadas pelo agente do canal.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="border-t border-border pt-4" aria-labelledby="contexto-execucoes">
+    <h3 id="contexto-execucoes" class="text-card-title font-semibold text-ink">Execuções recentes</h3>
+    {% if executions %}
+      <ol class="mt-2 space-y-2">
+        {% for execution in executions %}
+          <li class="rounded-lg border border-border bg-background/40 p-2.5 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-medium text-ink">{{ execution.get_execution_type_display }}</span>
+              {% include "components/data_display/status_badge.html" with label=execution.get_status_display variant=execution.status_variant %}
+            </div>
+            <p class="mt-1 text-muted">{{ execution.created_at|date:"d/m/Y H:i:s" }}{% if execution.latency_ms %} · {{ execution.latency_ms }} ms{% endif %}</p>
+            {% if execution.tool_calls %}
+              <p class="mt-1 text-muted">Ferramenta: {% for call in execution.tool_calls %}{{ call.tool|default:call.name|default:call }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+            {% endif %}
+            {% if execution.sources %}
+              <p class="mt-1 break-words text-muted">Fontes: {% for source in execution.sources %}{{ source.title|default:source }}{% if not forloop.last %}; {% endif %}{% endfor %}</p>
+            {% endif %}
+            {% if execution.result_summary %}<p class="mt-1 break-words text-ink">{{ execution.result_summary|truncatechars:160 }}</p>{% endif %}
+            {% if execution.error_message %}<p class="mt-1 break-words text-danger">{{ execution.error_message|truncatechars:160 }}</p>{% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p class="mt-2 text-sm text-muted">Ainda não existem execuções da IA nesta conversa.</p>
+    {% endif %}
+  </section>
+</div>

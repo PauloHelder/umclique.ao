@@ -37,16 +37,17 @@
             <th scope="col" class="px-4 py-3 font-medium">Número / Instância</th>
             <th scope="col" class="px-4 py-3 font-medium">Credenciais</th>
             <th scope="col" class="px-4 py-3 font-medium">Estado</th>
-            <th scope="col" class="px-4 py-3 font-medium">Última sincronização</th>
+            <th scope="col" class="px-4 py-3 font-medium">Último evento</th>
+            <th scope="col" class="px-4 py-3 font-medium">Agente IA</th>
             <th scope="col" class="px-4 py-3 font-medium"><span class="sr-only">Acções</span></th>
           </tr>
         </thead>
         <tbody class="divide-y divide-border">
           {% for channel in channels %}
-            {% with account=channel.whatsapp_account %}
+            {% with account=channel.whatsapp_account last_event=channel.webhook_events.first agent=channel.ai_agents.all.0 %}
               <tr class="hover:bg-background/50">
                 <td class="px-4 py-3">
-                  <p class="font-medium text-ink">{{ channel.name }}</p>
+                  <a href="{% url 'whatsapp:channel_detail' channel.public_id %}" class="font-medium text-primary hover:underline">{{ channel.name }}</a>
                   <p class="text-xs text-muted">{{ channel.get_type_display }}{% if not channel.is_active %} · Desactivado{% endif %}</p>
                 </td>
                 <td class="px-4 py-3 text-ink">{{ account.get_provider_display }}</td>
@@ -72,11 +73,22 @@
                     {% endif %}
                   </div>
                 </td>
-                <td class="whitespace-nowrap px-4 py-3">{% include "components/data_display/status_badge.html" with label=channel.get_status_display variant=channel.status_variant %}</td>
-                <td class="whitespace-nowrap px-4 py-3 text-ink">{{ account.last_sync_at|date:"d/m/Y H:i"|default:"—" }}</td>
+                <td class="whitespace-nowrap px-4 py-3">{% include "components/data_display/status_badge.html" with label=channel.get_status_display variant=channel.status_variant %}<p class="mt-1 text-xs text-muted">{{ account.last_sync_at|date:"d/m/Y H:i"|default:"—" }}</p></td>
+                <td class="whitespace-nowrap px-4 py-3 text-xs text-muted">
+                  {% if last_event %}
+                    {{ last_event.get_event_type_display }}<br>{{ last_event.received_at|date:"d/m/Y H:i" }}
+                  {% else %}—{% endif %}
+                </td>
+                <td class="whitespace-nowrap px-4 py-3 text-xs text-ink">
+                  {% if agent %}
+                    <a href="{% url 'knowledge:agent_detail' agent.public_id %}" class="text-primary hover:underline">{{ agent.name }}</a>
+                    <p class="text-muted">{% if agent.is_active and agent.auto_attendance %}IA activa{% elif agent.is_active %}IA em pausa{% else %}Desactivado{% endif %}</p>
+                  {% else %}<span class="text-muted">Sem agente</span>{% endif %}
+                </td>
                 <td class="whitespace-nowrap px-4 py-3 text-right">
                   {% if can_manage_channels %}
                     <div class="flex items-center justify-end gap-2">
+                      <a href="{% url 'whatsapp:channel_detail' channel.public_id %}" class="text-sm font-medium text-primary hover:underline">Detalhe</a>
                       <a href="{% url 'whatsapp:channel_update' channel.public_id %}" class="text-sm font-medium text-primary hover:underline">Editar</a>
                       <form method="post" action="{% url 'whatsapp:channel_sync' channel.public_id %}">
                         {% csrf_token %}
@@ -87,6 +99,8 @@
                         <button type="submit" class="text-sm font-medium text-muted hover:text-ink hover:underline">{% if channel.is_active %}Desactivar{% else %}Activar{% endif %}</button>
                       </form>
                     </div>
+                  {% else %}
+                    <a href="{% url 'whatsapp:channel_detail' channel.public_id %}" class="text-sm font-medium text-primary hover:underline">Detalhe</a>
                   {% endif %}
                 </td>
               </tr>

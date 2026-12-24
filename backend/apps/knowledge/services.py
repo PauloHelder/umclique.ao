@@ -33,6 +33,7 @@ from apps.tenants.exceptions import TenantMismatch
 from .models import (
     AIAgent,
     AIAgentExecution,
+    AIEmbeddingConfiguration,
     AIModelConfiguration,
     DocumentChunk,
     KnowledgeBase,
@@ -328,12 +329,16 @@ def process_document(*, tenant, document: KnowledgeDocument) -> KnowledgeDocumen
             chunks = chunk_text(text)
             doc.processing_status = KnowledgeDocument.ProcessingStatus.EMBEDDING
             doc.save(update_fields=["processing_status", "updated_at"])
-            model_config = _resolve_model_configuration() or get_default_model_configuration()
             use_local_embeddings = getattr(settings, "AI_PROVIDER_SIMULATE", False)
+            model_config = _resolve_embedding_configuration(tenant)
+            if not use_local_embeddings and model_config is None:
+                raise ValidationError(
+                    "Configura um provider de embeddings para esta organizacao antes de indexar documentos."
+                )
             embedding_model = (
                 "hashing-v1"
                 if use_local_embeddings
-                else f"{model_config.provider}:{model_config.embedding_model}"
+                else _embedding_model_key(model_config)
             )
             if not use_local_embeddings:
                 from .providers import generate_embedding
@@ -378,6 +383,18 @@ def _resolve_model_configuration(model_configuration=None) -> AIModelConfigurati
     return AIModelConfiguration.objects.filter(is_active=True).order_by("id").first()
 
 
+def _resolve_embedding_configuration(tenant):
+    """Usa a configuracao de embeddings do tenant; conserva o legado global como fallback."""
+    with tenant_context(tenant):
+        config = AIEmbeddingConfiguration.objects.filter(tenant=tenant).first()
+    return config or _resolve_model_configuration()
+
+
+def _embedding_model_key(config) -> str:
+    model = getattr(config, "model", "") or getattr(config, "embedding_model", "")
+    return f"{config.provider}:{model}"
+
+
 def get_default_model_configuration() -> AIModelConfiguration:
     config = _resolve_model_configuration()
     if config is None:
@@ -394,12 +411,16 @@ def retrieve_chunks(*, tenant, agent: AIAgent, query: str, limit: int = 4) -> li
     kb_ids = _allowed_kb_ids(agent)
     if not kb_ids:
         return []
-    model_config = agent.model_configuration
     use_local_embeddings = getattr(settings, "AI_PROVIDER_SIMULATE", False)
+    model_config = _resolve_embedding_configuration(tenant)
+    if not use_local_embeddings and model_config is None:
+        raise ValidationError(
+            "Configura um provider de embeddings para esta organizacao antes de testar o agente."
+        )
     embedding_model = (
         "hashing-v1"
         if use_local_embeddings
-        else f"{model_config.provider}:{model_config.embedding_model}"
+        else _embedding_model_key(model_config)
     )
     if use_local_embeddings:
         query_vector = embed_text(query)
@@ -430,11 +451,22 @@ def retrieve_chunks(*, tenant, agent: AIAgent, query: str, limit: int = 4) -> li
     return scored[:limit]
 
 
-def _estimate_cost(model_config: AIModelConfiguration | None, prompt_tokens: int, completion_tokens: int) -> Decimal:
-    if model_config is None:
+def _estimate_cost(
+    model_config: AIModelConfiguration | None,
+    agent: AIAgent,
+    prompt_tokens: int,
+    completion_tokens: int,
+) -> Decimal:
+    if agent.chat_provider != AIAgent.ChatProvider.LEGACY:
+        input_rate = agent.input_cost_per_1k
+        output_rate = agent.output_cost_per_1k
+    elif model_config is not None:
+        input_rate = model_config.input_cost_per_1k
+        output_rate = model_config.output_cost_per_1k
+    else:
         return Decimal(0)
-    input_cost = (Decimal(prompt_tokens) / Decimal(1000)) * Decimal(model_config.input_cost_per_1k)
-    output_cost = (Decimal(completion_tokens) / Decimal(1000)) * Decimal(model_config.output_cost_per_1k)
+    input_cost = (Decimal(prompt_tokens) / Decimal(1000)) * Decimal(input_rate)
+    output_cost = (Decimal(completion_tokens) / Decimal(1000)) * Decimal(output_rate)
     return (input_cost + output_cost).quantize(Decimal("0.000001"))
 
 
@@ -485,7 +517,9 @@ def _record_handoff(*, tenant, agent, execution, conversation, reason):
     conversation.status = Conversation.Status.PENDING
     if user is not None and conversation.assigned_to_id is None:
         conversation.assigned_to = user
-    conversation.save(update_fields=["status", "assigned_to", "updated_at"])
+    # Depois de transferir para humano, a IA fica em pausa até ser reautorizada.
+    conversation.ai_paused = True
+    conversation.save(update_fields=["status", "assigned_to", "ai_paused", "updated_at"])
     execution.handoff_to = user
     InternalNote.objects.create(
         tenant=tenant,
@@ -524,6 +558,11 @@ def run_agent(*, tenant, agent: AIAgent, actor=None, query: str, conversation=No
 
     require_feature_if_subscribed(tenant=tenant, feature="ai")
     model_config = agent.model_configuration
+    if (
+        agent.chat_provider == AIAgent.ChatProvider.LEGACY
+        and model_config is None
+    ):
+        raise ValidationError("Este agente legado não tem um modelo configurado.")
     with tenant_context(tenant):
         execution = AIAgentExecution.objects.create(
             tenant=tenant,
@@ -586,8 +625,87 @@ def run_agent(*, tenant, agent: AIAgent, actor=None, query: str, conversation=No
                 execution.latency_ms = max(1, int((timezone.now() - started).total_seconds() * 1000))
                 execution.save()
                 return execution
+            from . import tools as agent_tools
+
+            tool_name = agent_tools.detect_tool(agent, query)
+            if tool_name:
+                started_tool = timezone.now()
+                result = agent_tools.execute_tool(
+                    tenant=tenant,
+                    agent=agent,
+                    conversation=conversation,
+                    query=query,
+                    tool_name=tool_name,
+                )
+                message_text = str(result.get("message") or "")
+                prompt_tokens_tool = _token_estimate(query)
+                completion_tokens_tool = _token_estimate(message_text)
+                execution.execution_type = AIAgentExecution.ExecutionType.TOOL
+                execution.tool_calls = [
+                    {
+                        "name": tool_name,
+                        "status": result.get("status"),
+                        "message": message_text[:500],
+                        "data": result.get("data") or {},
+                    }
+                ]
+                execution.prompt_tokens = prompt_tokens_tool
+                execution.completion_tokens = completion_tokens_tool
+                execution.cost = _estimate_cost(
+                    model_config, agent, prompt_tokens_tool, completion_tokens_tool
+                )
+                execution.latency_ms = max(
+                    1, int((timezone.now() - started_tool).total_seconds() * 1000)
+                )
+                if result.get("requires_handoff"):
+                    execution.status = AIAgentExecution.Status.HANDOFF
+                    execution.result_summary = message_text[:1000]
+                    _record_handoff(
+                        tenant=tenant,
+                        agent=agent,
+                        execution=execution,
+                        conversation=conversation,
+                        reason=message_text or "Operação de marcação pendente de validação humana.",
+                    )
+                    execution.save()
+                    # Informa o cliente do estado pendente e transfere para humano.
+                    if conversation is not None:
+                        from apps.whatsapp.models import Message
+                        from apps.whatsapp.services import send_message
+
+                        send_message(
+                            tenant=tenant,
+                            conversation=conversation,
+                            sender_type=Message.SenderType.SYSTEM,
+                            body=message_text[:1000],
+                            client_message_id=f"ai-tool-pending-{execution.public_id.hex}",
+                        )
+                    return execution
+                execution.status = AIAgentExecution.Status.SUCCESS
+                execution.result_summary = message_text[:1000]
+                execution.save()
+                if conversation is not None and message_text:
+                    from apps.whatsapp.models import Message
+                    from apps.whatsapp.services import send_message
+
+                    send_message(
+                        tenant=tenant,
+                        conversation=conversation,
+                        sender_type=Message.SenderType.AI,
+                        body=message_text[:1000],
+                        client_message_id=f"ai-execution-{execution.public_id.hex}",
+                    )
+                return execution
+
             chunks = retrieve_chunks(tenant=tenant, agent=agent, query=query)
-            context_limit = max(1, int(model_config.max_context_tokens or 8192))
+            context_limit = max(
+                1,
+                int(
+                    agent.max_context_tokens
+                    if agent.chat_provider != AIAgent.ChatProvider.LEGACY
+                    else model_config.max_context_tokens
+                ),
+            )
             limited_chunks = []
             used_tokens = _token_estimate(query)
             for chunk in chunks:
@@ -608,7 +726,24 @@ def run_agent(*, tenant, agent: AIAgent, actor=None, query: str, conversation=No
             )
             execution.prompt_tokens = prompt_tokens
             execution.completion_tokens = completion_tokens
-            execution.cost = _estimate_cost(model_config, prompt_tokens, completion_tokens)
+            execution.sources = [
+                {
+                    "document_id": chunk["document_id"],
+                    "knowledge_base_id": chunk["knowledge_base_id"],
+                    "title": chunk["title"],
+                    "score": round(float(chunk["score"]), 4),
+                    "chunk_id": chunk["chunk_id"],
+                }
+                for chunk in limited_chunks
+            ]
+            execution.execution_type = (
+                AIAgentExecution.ExecutionType.RAG
+                if limited_chunks
+                else AIAgentExecution.ExecutionType.CONVERSATIONAL
+            )
+            execution.cost = _estimate_cost(
+                model_config, agent, prompt_tokens, completion_tokens
+            )
             execution.latency_ms = max(1, int((timezone.now() - started).total_seconds() * 1000))
             if result.get("handoff"):
                 execution.status = AIAgentExecution.Status.HANDOFF
@@ -644,7 +779,158 @@ def run_agent(*, tenant, agent: AIAgent, actor=None, query: str, conversation=No
             raise
 
 
-def create_agent(*, tenant, actor, membership=None, name: str, instructions: str = "", description: str = "", personality: str = "", model_configuration=None, knowledge_base_ids=None, channel=None, is_active=True, temperature=Decimal("0.30"), max_tokens_per_day=50000) -> AIAgent:
+def _validate_chat_configuration(
+    *,
+    provider,
+    model,
+    base_url,
+    api_key,
+):
+    provider = str(provider or AIAgent.ChatProvider.LEGACY).strip()
+    if provider not in AIAgent.ChatProvider.values:
+        raise ValidationError("Provider de chat inválido.")
+    model = str(model or "").strip()
+    base_url = str(base_url or "").strip().rstrip("/")
+    api_key = str(api_key or "").strip()
+
+    if provider != AIAgent.ChatProvider.LEGACY and not model:
+        raise ValidationError("Indica o modelo do provider.")
+    if provider in (
+        AIAgent.ChatProvider.OPENAI_COMPATIBLE,
+        AIAgent.ChatProvider.OLLAMA,
+    ) and not base_url:
+        raise ValidationError("Este provider exige uma URL base.")
+    if provider not in (
+        AIAgent.ChatProvider.LEGACY,
+        AIAgent.ChatProvider.OLLAMA,
+    ) and not api_key:
+        raise ValidationError("A chave API é obrigatória para este provider.")
+    if base_url:
+        URLValidator()(base_url)
+    return provider, model, base_url, api_key
+
+
+def _validate_embedding_configuration(*, provider, model, base_url, api_key):
+    from .models import AIEmbeddingConfiguration
+
+    provider = str(provider or AIEmbeddingConfiguration.Provider.OPENAI).strip()
+    if provider not in AIEmbeddingConfiguration.Provider.values:
+        raise ValidationError("Provider de embeddings inválido.")
+    model = str(model or "").strip()
+    base_url = str(base_url or "").strip().rstrip("/")
+    api_key = str(api_key or "").strip()
+    if not model:
+        raise ValidationError("Indica o modelo de embeddings.")
+    if provider in (
+        AIEmbeddingConfiguration.Provider.OPENAI_COMPATIBLE,
+        AIEmbeddingConfiguration.Provider.OLLAMA,
+    ) and not base_url:
+        raise ValidationError("Este provider de embeddings exige uma URL base.")
+    if provider != AIEmbeddingConfiguration.Provider.OLLAMA and not api_key:
+        raise ValidationError("A chave API é obrigatória para este provider de embeddings.")
+    if base_url:
+        URLValidator()(base_url)
+    return provider, model, base_url, api_key
+
+
+def _validate_channel_assignment(*, tenant, channel, is_active, exclude_agent_id=None):
+    if channel is None:
+        return
+    from apps.whatsapp.models import Channel
+
+    _assert_tenant(tenant, channel, "O canal")
+    if channel.type != Channel.Type.WHATSAPP:
+        raise ValidationError("Os agentes de atendimento só podem usar canais WhatsApp.")
+    if not is_active:
+        return
+    existing = AIAgent.objects.filter(
+        tenant=tenant, channel=channel, is_active=True
+    )
+    if exclude_agent_id is not None:
+        existing = existing.exclude(pk=exclude_agent_id)
+    if existing.exists():
+        raise ValidationError(
+            "Já existe um agente activo associado a este canal. "
+            "Desactiva-o ou escolhe outro canal para evitar respostas duplicadas."
+        )
+
+
+@transaction.atomic
+def save_embedding_configuration(
+    *,
+    tenant,
+    actor,
+    membership=None,
+    provider,
+    model,
+    base_url="",
+    api_key="",
+):
+    """Cria/actualiza a configuração de embeddings cifrada da organização."""
+    from .models import AIEmbeddingConfiguration
+
+    _require_permission(tenant, actor, membership, "ai_agents.manage")
+    with tenant_context(tenant):
+        existing = AIEmbeddingConfiguration.objects.filter(tenant=tenant).first()
+        key_for_validation = api_key or (
+            existing.api_key
+            if existing is not None
+            and existing.provider == provider
+            else ""
+        )
+    provider, model, base_url, api_key = _validate_embedding_configuration(
+        provider=provider, model=model, base_url=base_url, api_key=key_for_validation
+    )
+    with tenant_context(tenant):
+        config = AIEmbeddingConfiguration.objects.filter(tenant=tenant).first()
+        if config is None:
+            config = AIEmbeddingConfiguration(
+                tenant=tenant,
+                provider=provider,
+                model=model,
+                base_url=base_url,
+            )
+            config.api_key = api_key
+        else:
+            previous_provider = config.provider
+            config.provider = provider
+            config.model = model
+            config.base_url = base_url
+            if api_key:
+                config.api_key = api_key
+            elif previous_provider != provider:
+                config.api_key = ""
+        config.save()
+        return config
+
+
+@transaction.atomic
+def create_agent(
+    *,
+    tenant,
+    actor,
+    membership=None,
+    name: str,
+    instructions: str = "",
+    description: str = "",
+    personality: str = "",
+    model_configuration=None,
+    knowledge_base_ids=None,
+    channel=None,
+    is_active=True,
+    temperature=Decimal("0.30"),
+    max_tokens_per_day=50000,
+    max_context_tokens=8192,
+    chat_provider=AIAgent.ChatProvider.LEGACY,
+    chat_model="",
+    chat_base_url="",
+    chat_api_key="",
+    input_cost_per_1k=Decimal(0),
+    output_cost_per_1k=Decimal(0),
+    allowed_actions=None,
+    handoff_rules=None,
+    auto_attendance=True,
+) -> AIAgent:
     resolved = _require_permission(tenant, actor, membership, "ai_agents.manage")
     with tenant_context(tenant, resolved):
         from apps.billing.services import enforce_limit_if_subscribed, require_feature_if_subscribed
@@ -655,24 +941,75 @@ def create_agent(*, tenant, actor, membership=None, name: str, instructions: str
             limit_key="ai_agents",
             current_count=AIAgent.objects.filter(tenant=tenant).count(),
         )
-        model_config = _resolve_model_configuration(model_configuration) or get_default_model_configuration()
+        chat_provider, chat_model, chat_base_url, chat_api_key = (
+            _validate_chat_configuration(
+                provider=chat_provider,
+                model=chat_model,
+                base_url=chat_base_url,
+                api_key=chat_api_key,
+            )
+        )
+        _validate_channel_assignment(
+            tenant=tenant, channel=channel, is_active=bool(is_active)
+        )
+        selected_kb_ids = list(knowledge_base_ids or [])
+        selected_kbs = list(
+            KnowledgeBase.objects.filter(tenant=tenant, id__in=selected_kb_ids)
+        )
+        if len(selected_kbs) != len(set(selected_kb_ids)):
+            raise ValidationError("Uma das bases de conhecimento não pertence a esta organização.")
+        for kb in selected_kbs:
+            _assert_tenant(tenant, kb, "A base de conhecimento")
+            if not kb.is_active:
+                raise ValidationError("Não podes associar uma base de conhecimento inactiva.")
+        if channel is not None and is_active and not selected_kbs:
+            raise ValidationError(
+                "Associa pelo menos uma base de conhecimento para activar respostas automáticas."
+            )
+        try:
+            max_context_tokens = int(max_context_tokens)
+            max_tokens_per_day = int(max_tokens_per_day)
+            input_cost_per_1k = Decimal(str(input_cost_per_1k))
+            output_cost_per_1k = Decimal(str(output_cost_per_1k))
+            temperature = Decimal(str(temperature))
+        except (ArithmeticError, TypeError, ValueError):
+            raise ValidationError("Limites, custos ou temperatura inválidos.") from None
+        if max_context_tokens < 1 or max_context_tokens > 1_000_000:
+            raise ValidationError("O contexto máximo tem de estar entre 1 e 1000000 tokens.")
+        if max_tokens_per_day < 1:
+            raise ValidationError("O limite diário de tokens tem de ser maior que zero.")
+        if input_cost_per_1k < 0 or output_cost_per_1k < 0:
+            raise ValidationError("Os custos por 1000 tokens não podem ser negativos.")
+        if not Decimal(0) <= temperature <= Decimal(2):
+            raise ValidationError("A temperatura tem de estar entre 0 e 2.")
+        model_config = _resolve_model_configuration(model_configuration)
+        if chat_provider == AIAgent.ChatProvider.LEGACY and model_config is None:
+            model_config = get_default_model_configuration()
         agent = AIAgent.objects.create(
             tenant=tenant,
             name=_clean_name(name, "O nome", max_length=80),
             instructions=str(instructions or "").strip(),
             description=str(description or "").strip(),
             personality=str(personality or "").strip(),
+            chat_provider=chat_provider,
+            chat_model=chat_model,
+            chat_base_url=chat_base_url,
+            input_cost_per_1k=input_cost_per_1k,
+            output_cost_per_1k=output_cost_per_1k,
+            max_context_tokens=max_context_tokens,
             model_configuration=model_config,
             channel=channel,
             is_active=bool(is_active),
+            auto_attendance=bool(auto_attendance),
+            allowed_actions=list(allowed_actions or []),
+            handoff_rules=dict(handoff_rules or {}),
             temperature=temperature,
             max_tokens_per_day=max_tokens_per_day,
         )
-        if knowledge_base_ids:
-            kbs = list(KnowledgeBase.objects.filter(id__in=knowledge_base_ids))
-            for kb in kbs:
-                _assert_tenant(tenant, kb, "A base de conhecimento")
-            agent.knowledge_bases.set(kbs)
+        agent.chat_api_key = chat_api_key
+        agent.save(update_fields=["chat_api_key_encrypted", "updated_at"])
+        if selected_kbs:
+            agent.knowledge_bases.set(selected_kbs)
         return agent
 
 
@@ -681,11 +1018,55 @@ def update_agent(*, tenant, agent: AIAgent, actor, membership=None, **fields) ->
     resolved = _require_permission(tenant, actor, membership, "ai_agents.manage")
     with tenant_context(tenant, resolved):
         obj = AIAgent.objects.get(pk=agent.pk)
+        previous_chat_provider = obj.chat_provider
         for key in ["name", "instructions", "description", "personality"]:
             if key in fields and fields[key] is not _UNSET:
                 setattr(obj, key, _clean_name(fields[key], "O campo", max_length=200, required=False) if key != "name" else _clean_name(fields[key], "O nome", max_length=80))
         if "is_active" in fields and fields["is_active"] is not _UNSET:
             obj.is_active = bool(fields["is_active"])
+        if "auto_attendance" in fields and fields["auto_attendance"] is not _UNSET:
+            obj.auto_attendance = bool(fields["auto_attendance"])
+        if "allowed_actions" in fields and fields["allowed_actions"] is not _UNSET:
+            from .tools import TOOL_NAMES
+
+            requested = [str(item) for item in (fields["allowed_actions"] or [])]
+            invalid = [item for item in requested if item not in TOOL_NAMES]
+            if invalid:
+                raise ValidationError("Ferramenta de agente desconhecida.")
+            obj.allowed_actions = requested
+        if "chat_provider" in fields and fields["chat_provider"] is not _UNSET:
+            obj.chat_provider = str(fields["chat_provider"])
+        if "chat_model" in fields and fields["chat_model"] is not _UNSET:
+            obj.chat_model = str(fields["chat_model"] or "").strip()
+        if "chat_base_url" in fields and fields["chat_base_url"] is not _UNSET:
+            obj.chat_base_url = str(fields["chat_base_url"] or "").strip().rstrip("/")
+        if "chat_api_key" in fields and fields["chat_api_key"] is not _UNSET:
+            if str(fields["chat_api_key"] or "").strip():
+                obj.chat_api_key = str(fields["chat_api_key"]).strip()
+            elif obj.chat_provider != previous_chat_provider:
+                # Uma chave de um provider não deve ser reutilizada para outro.
+                obj.chat_api_key = ""
+        if "input_cost_per_1k" in fields and fields["input_cost_per_1k"] is not _UNSET:
+            try:
+                obj.input_cost_per_1k = Decimal(str(fields["input_cost_per_1k"]))
+            except (ArithmeticError, TypeError, ValueError):
+                raise ValidationError("Custo de entrada por 1000 tokens inválido.") from None
+            if obj.input_cost_per_1k < 0:
+                raise ValidationError("Os custos por 1000 tokens não podem ser negativos.")
+        if "output_cost_per_1k" in fields and fields["output_cost_per_1k"] is not _UNSET:
+            try:
+                obj.output_cost_per_1k = Decimal(str(fields["output_cost_per_1k"]))
+            except (ArithmeticError, TypeError, ValueError):
+                raise ValidationError("Custo de saída por 1000 tokens inválido.") from None
+            if obj.output_cost_per_1k < 0:
+                raise ValidationError("Os custos por 1000 tokens não podem ser negativos.")
+        if "max_context_tokens" in fields and fields["max_context_tokens"] is not _UNSET:
+            try:
+                obj.max_context_tokens = int(fields["max_context_tokens"])
+            except (TypeError, ValueError):
+                raise ValidationError("O contexto máximo tem de ser numérico.") from None
+            if not 1 <= obj.max_context_tokens <= 1_000_000:
+                raise ValidationError("O contexto máximo tem de estar entre 1 e 1000000 tokens.")
         if "model_configuration" in fields and fields["model_configuration"] is not _UNSET:
             obj.model_configuration = fields["model_configuration"] or obj.model_configuration
         if "channel" in fields and fields["channel"] is not _UNSET:
@@ -711,12 +1092,45 @@ def update_agent(*, tenant, agent: AIAgent, actor, membership=None, **fields) ->
             if not isinstance(rules, dict):
                 raise ValidationError("As regras de transferencia devem ser um objecto JSON.")
             obj.handoff_rules = rules
+        _validate_chat_configuration(
+            provider=obj.chat_provider,
+            model=obj.chat_model,
+            base_url=obj.chat_base_url,
+            api_key=obj.chat_api_key
+            if "chat_api_key" not in fields or not fields.get("chat_api_key")
+            else fields["chat_api_key"],
+        )
+        _validate_channel_assignment(
+            tenant=tenant,
+            channel=obj.channel,
+            is_active=obj.is_active,
+            exclude_agent_id=obj.pk,
+        )
+        selected_kbs = None
+        if "knowledge_base_ids" in fields and fields["knowledge_base_ids"] is not _UNSET:
+            selected_ids = list(fields["knowledge_base_ids"] or [])
+            selected_kbs = list(
+                KnowledgeBase.objects.filter(tenant=tenant, id__in=selected_ids)
+            )
+            if len(selected_kbs) != len(set(selected_ids)):
+                raise ValidationError(
+                    "Uma das bases de conhecimento não pertence a esta organização."
+                )
+            for kb in selected_kbs:
+                _assert_tenant(tenant, kb, "A base de conhecimento")
+                if not kb.is_active:
+                    raise ValidationError(
+                        "Não podes associar uma base de conhecimento inactiva."
+                    )
+        else:
+            selected_kbs = list(obj.knowledge_bases.filter(is_active=True))
+        if obj.channel is not None and obj.is_active and not selected_kbs:
+            raise ValidationError(
+                "Associa pelo menos uma base de conhecimento para activar respostas automáticas."
+            )
         obj.save()
         if "knowledge_base_ids" in fields and fields["knowledge_base_ids"] is not _UNSET:
-            kbs = list(KnowledgeBase.objects.filter(id__in=fields["knowledge_base_ids"] or []))
-            for kb in kbs:
-                _assert_tenant(tenant, kb, "A base de conhecimento")
-            obj.knowledge_bases.set(kbs)
+            obj.knowledge_bases.set(selected_kbs)
         return obj
 
 
@@ -725,6 +1139,67 @@ def delete_agent(*, tenant, agent: AIAgent, actor, membership=None) -> None:
     resolved = _require_permission(tenant, actor, membership, "ai_agents.manage")
     with tenant_context(tenant, resolved):
         AIAgent.objects.filter(pk=agent.pk).delete()
+
+
+def preview_agent(*, tenant, agent: AIAgent, query: str) -> dict:
+    """Pré-visualização isolada: sem mensagens reais, sem ferramentas nem efeitos.
+
+    Respostas de ferramentas usam dados fictícios; a base de conhecimento é a do tenant.
+    """
+    _assert_tenant(tenant, agent, "O agente")
+    query = str(query or "").strip()
+    if not query:
+        raise ValidationError("Escreve uma pergunta para pré-visualizar.")
+    from . import tools
+
+    tool_name = tools.detect_tool(agent, query)
+    if tool_name:
+        return {
+            "answer": (
+                "Pré-visualização isolada (dados fictícios): o agente reconheceu a "
+                f"ferramenta '{tool_name}', mas nada foi criado, alterado ou enviado. "
+                "Exemplo: 'Horários disponíveis: 24/01/2026 09:00 — Profissional Exemplo'."
+            ),
+            "sources": [],
+            "handoff": False,
+            "tool": tool_name,
+            "isolated": True,
+        }
+    with tenant_context(tenant):
+        model_config = agent.model_configuration or get_default_model_configuration()
+        chunks = retrieve_chunks(tenant=tenant, agent=agent, query=query)
+        try:
+            result = _generate_reply(
+                agent=agent,
+                model_config=model_config,
+                query=query,
+                context_chunks=chunks,
+            )
+        except Exception as exc:  # noqa: BLE001 - erro do provider convertido em erro seguro
+            raise ValidationError(f"Falha na pré-visualização: {str(exc)[:200]}") from None
+    if result.get("handoff"):
+        return {
+            "answer": f"[Transferiria para atendimento humano] {result.get('reason') or 'Sem contexto suficiente.'}",
+            "sources": [],
+            "handoff": True,
+            "tool": "",
+            "isolated": True,
+        }
+    sources = [
+        {
+            "title": chunk["title"],
+            "knowledge_base_id": chunk["knowledge_base_id"],
+            "score": round(float(chunk["score"]), 4),
+        }
+        for chunk in chunks
+    ]
+    return {
+        "answer": result.get("text") or "",
+        "sources": sources,
+        "handoff": False,
+        "tool": "",
+        "isolated": True,
+    }
 
 
 def run_ai_action(*, tenant, actor, config, payload):
@@ -750,6 +1225,19 @@ def run_ai_action(*, tenant, actor, config, payload):
             agent = agents.order_by("name", "id").first()
         if agent is None:
             logger.info("Automation run_ai_action ignorada: agente activo nao encontrado (tenant %s).", tenant.pk)
+            return None
+        if (
+            agent.channel_id is not None
+            and str(payload.get("event_type") or "") == "message.received"
+            and str(payload.get("channel_id") or "") == str(agent.channel_id)
+        ):
+            # Agentes associados ao canal já respondem pelo receptor inbound.
+            # Evita que um workflow run_ai_action envie uma segunda resposta ao mesmo cliente.
+            logger.info(
+                "run_ai_action ignorada: o agente %s responde automaticamente no canal %s.",
+                agent.pk,
+                agent.channel_id,
+            )
             return None
 
         raw_conversation = config.get("conversation_id") or payload.get("conversation_id")

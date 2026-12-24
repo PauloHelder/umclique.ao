@@ -789,6 +789,7 @@ Cada agente terá:
 - Personalidade operacional.
 - Instruções.
 - Modelo.
+- Provider de chat configurável por agente (OpenAI, Gemini, Anthropic, OpenRouter ou Ollama/OpenAI-compatible); credenciais cifradas e isoladas por organização.
 - Base de conhecimento.
 - Canal associado.
 - Horário de funcionamento.
@@ -804,6 +805,7 @@ Cada agente terá:
 - Classificar mensagens.
 - Resumir conversas.
 - Encaminhar solicitações.
+- Responder automaticamente a mensagens recebidas no canal associado; depois de uma transferência humana, o agente deixa de responder nessa conversa.
 - Recomendar acções.
 - Transferir para atendentes.
 
@@ -2178,6 +2180,107 @@ Além deste PRD, manter (em `docs/`):
 - `CHANGELOG.md` — alterações relevantes por sprint.
 
 O PRD define o que construir. A arquitectura define como construir. O design system define como apresentar. Os documentos de sprint definem o que implementar em cada incremento.
+
+---
+
+# 15A. ADDENDUM DE SPRINT — ATENDIMENTO INTELIGENTE WHATSAPP, GOOGLE CALENDAR E OMNICHAT
+
+Incremento funcional validado no monolito Django existente (sem Next.js, sem reescrita),
+reutilizando os adaptadores Meta/Evolution e a cifra Fernet de credenciais existentes.
+
+## Escopo entregue
+
+### 1. WhatsApp inteligente (agente com ferramentas de negócio)
+
+- Agente IA por canal com `auto_attendance` (interruptor de auto-atendimento que não
+  afecta o atendimento humano) e execuções classificadas como `conversational`,
+  `rag` ou `tool`.
+- Ferramentas reais autorizadas por agente: `consultar_disponibilidade`,
+  `criar_marcacao`, `remarcar_marcacao`, `cancelar_marcacao`, `consultar_marcacao`.
+- Respostas restrictas à base de conhecimento do próprio tenant, com fontes
+  (`sources`) registadas em cada execução; nenhum preço/dado inventado.
+- Transferência humana (handoff): a conversa fica `ai_paused=True` e atribuída a um
+  humano; nenhuma resposta tardia da IA é enfileirada até reautorização
+  (`POST /inbox/<id>/ai/resume/`).
+- Pré-visualização isolada do agente com dados fictícios (nada é criado, alterado
+  ou enviado).
+
+### 2. Agenda + Google Calendar (UmClique como fonte de verdade)
+
+- Cliente Google Calendar sem dependências externas (`urllib`), OAuth 2.0
+  (ligar/reautorizar/desligar/testar) e armazenamento de tokens cifrados por
+  organização (`GoogleCalendarConnection`), nunca expostos ao agente, ao HTML ou aos logs.
+- Associação explícita calendário ↔ profissional (`ProfessionalCalendar`); sem
+  associação não há escrita no Google (nunca escrever em calendário pessoal sem
+  autorização explícita).
+- Disponibilidade cruzada: disponibilidade local + marcações activas + free/busy dos
+  calendários associados; eventos externos bloqueiam horários mas nunca são importados
+  como marcações (sincronização unidireccional).
+- Escrita idempotente com `eventId` estável (`umclique<uuid>`), enfileiramento
+  transacional (`transaction.on_commit`) e retry único autorizado sem duplicar eventos.
+- Confirmação ao cliente apenas depois de resultado consistente: se a escrita
+  obrigatória falhar, a marcação fica `pending`/`failed` (sem confirmação falsa) e a
+  conversa é encaminhada para humano; o erro visível é seguro (sem tokens).
+- Remarcar/cancelar actualizam o evento Google, o histórico de estados e invalidam
+  lembretes anteriores; edições e cancelamentos são feitos sempre no UmClique.
+
+### 3. Ecraãs
+
+- Canais: lista por organização (nome, número, estado, último evento, agente) e
+  detalhe com credenciais mascaradas, configuração de webhook, teste de ligação,
+  histórico de erros e associação do agente/toggle de auto-atendimento.
+- Agente: identidade, instruções, modelo/provider, indexação da KB, ferramentas,
+  limites, regras de handoff, pré-visualização isolada e histórico de execuções.
+- Agenda: vista dia/semana por profissional/recurso com filtros de serviço, estado e
+  origem; indicadores de sincronização Google por marcação; detalhe com origem,
+  estado do sync, último erro/último sucesso e retry único autorizado.
+- Google Calendar: estado da ligação, calendários disponíveis (só escrita é elegível),
+  associações explícitas e regras de sincronização.
+
+### 4. Omnichat modernizado (Inbox)
+
+- Desktop com 3 painéis (sidebar + lista de conversas + conversa) e painel de
+  contexto em off-canvas à direita com 400px (360–440px), separadores
+  **Contacto / Histórico / Marcações / Agente**.
+- Abertura contextual preservando o scroll (conversa e página), fecho por botão ou
+  tecla `Esc`, foco guardado/devolvido e armadilha de foco no diálogo (`role="dialog"`,
+  `aria-modal`).
+- Fragmentos HTMX carregados sob procura por separador (`/inbox/<id>/context/?tab=…`),
+  polling de mensagens/lista preservado e tipografia compacta; responsive mobile
+  (lista escondida, navegação de regresso, off-canvas ≤92vw).
+
+## Critérios de aceitação (testados)
+
+- Webhook sintético válido → uma única conversa, uma resposta da IA e replay
+  idempotente (`duplicate`, sem duplicar conversas/mensagens).
+- Handoff sem resposta tardia da IA; reautorização humana volta a enfileirar.
+- Resposta da KB com fontes do próprio tenant, sem preço inventado, isolamento
+  multi-tenant.
+- Reserva com opções reais; evento Google criado apenas após resultado consistente;
+  Google indisponível → pendente/sem confirmação falsa.
+- Conflito no mesmo recurso: uma reserva vence e a outra recebe alternativas;
+  evento externo bloqueia o horário.
+- Retry único autorizado sem duplicar eventos; remarcar/cancelar actualizam evento,
+  histórico e invalidam lembretes.
+- Credenciais Google cifradas e isoladas por tenant, nunca expostas em HTML.
+- Omnichat: off-canvas, separadores, fragmentos HTMX, fecho por teclado/botão,
+  contexto preservado e vista mobile.
+
+## Validação em staging (honestidade de métricas)
+
+Ambiente de validação **simulado** (`GOOGLE_CALENDAR_SIMULATE=True`,
+`AI_PROVIDER_SIMULATE=True`), sem clientes reais e sem chamadas ao Google/Meta
+reais. Métricas registadas à parte (com separação clara das métricas de negócio):
+
+- Webhook: ACK HTTP 200 e `process_status` do evento;
+- Fila: execução Celery (eager) das tasks de webhook/IA/sync;
+- Latência do modelo: `AIAgentExecution.latency_ms`;
+- Consulta de disponibilidade: tempo de `list_available_slots` (local + free/busy);
+- Sincronização externa: `sync_attempts`, `sync_last_success_at`, `sync_last_error`;
+- Entrega de mensagem: estado da `Message` (queued/sent/failed).
+
+As métricas reais de produção (latência Google/Meta, custos de LLM) só poderão ser
+reportadas depois de ambiente real configurado — nunca simuladas como reais.
 
 ---
 

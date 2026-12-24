@@ -1,7 +1,7 @@
 {% extends "base/dashboard_base.html" %}
 {% block title %}Marcações — umclique{% endblock %}
 {% block content %}
-  {% include "components/layout/page_intro.html" with title="Marcações" lead="Agenda diária e semanal, serviços, profissionais e disponibilidade." %}
+  {% include "components/layout/page_intro.html" with title="Marcações" lead="Agenda diária e semanal, serviços, profissionais, disponibilidade e sincronização com Google Calendar." %}
   {% include "appointments/_tabs.html" %}
 
   <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -13,10 +13,13 @@
         {% if period == "week" %}{{ start_date|date:"d/m/Y" }} a {{ end_date|date:"d/m/Y" }}{% else %}{{ start_date|date:"d/m/Y" }}{% endif %}
       </span>
     </div>
-    {% if can_manage_appointments %}
-      {% url 'appointments:appointment_create' as create_url %}
-      {% include "components/buttons/button.html" with label="Nova marcação" href=create_url %}
-    {% endif %}
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'appointments:google_settings' %}" class="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-primary hover:bg-accent-light">Google Calendar</a>
+      {% if can_manage_appointments %}
+        {% url 'appointments:appointment_create' as create_url %}
+        {% include "components/buttons/button.html" with label="Nova marcação" href=create_url %}
+      {% endif %}
+    </div>
   </div>
 
   <form method="get" action="{% url 'appointments:agenda' %}" class="mb-5 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface p-4 shadow-card">
@@ -32,11 +35,38 @@
       </select>
     </div>
     <div>
-      <label for="agenda-professional" class="mb-1 block text-[13px] font-medium text-ink">Profissional</label>
+      <label for="agenda-professional" class="mb-1 block text-[13px] font-medium text-ink">Profissional / recurso</label>
       <select id="agenda-professional" name="professional" class="min-w-48">
         <option value="">Todos os profissionais</option>
         {% for professional in professionals %}
           <option value="{{ professional.pk }}"{% if selected_professional == professional.pk|stringformat:"s" %} selected{% endif %}>{{ professional.full_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="agenda-service" class="mb-1 block text-[13px] font-medium text-ink">Serviço</label>
+      <select id="agenda-service" name="service" class="min-w-44">
+        <option value="">Todos os serviços</option>
+        {% for service in services %}
+          <option value="{{ service.pk }}"{% if selected_service == service.pk|stringformat:"s" %} selected{% endif %}>{{ service.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="agenda-status" class="mb-1 block text-[13px] font-medium text-ink">Estado</label>
+      <select id="agenda-status" name="status" class="min-w-36">
+        <option value="">Todos os estados</option>
+        {% for value, label in status_options %}
+          <option value="{{ value }}"{% if selected_status == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="agenda-origin" class="mb-1 block text-[13px] font-medium text-ink">Origem</label>
+      <select id="agenda-origin" name="origin" class="min-w-44">
+        <option value="">Todas as origens</option>
+        {% for value, label in origin_options %}
+          <option value="{{ value }}"{% if selected_origin == value %} selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
     </div>
@@ -60,7 +90,9 @@
                   <th scope="col" class="px-4 py-3 font-medium">Contacto</th>
                   <th scope="col" class="px-4 py-3 font-medium">Serviço</th>
                   <th scope="col" class="px-4 py-3 font-medium">Profissional</th>
+                  <th scope="col" class="px-4 py-3 font-medium">Origem</th>
                   <th scope="col" class="px-4 py-3 font-medium">Estado</th>
+                  <th scope="col" class="px-4 py-3 font-medium">Google</th>
                   <th scope="col" class="px-4 py-3 font-medium"><span class="sr-only">Acções</span></th>
                 </tr>
               </thead>
@@ -73,7 +105,27 @@
                     </td>
                     <td class="whitespace-nowrap px-4 py-3 text-ink">{{ appointment.service.name }}</td>
                     <td class="whitespace-nowrap px-4 py-3 text-ink">{{ appointment.professional.full_name }}</td>
+                    <td class="whitespace-nowrap px-4 py-3">
+                      <span class="inline-flex items-center gap-1.5 text-xs text-muted">
+                        <span class="size-1.5 rounded-full {% if appointment.origin == 'whatsapp_ai' %}bg-accent{% elif appointment.origin == 'whatsapp_human' %}bg-info{% elif appointment.origin == 'automation' %}bg-warning{% else %}bg-neutral{% endif %}" aria-hidden="true"></span>
+                        {{ appointment.get_origin_display }}
+                      </span>
+                    </td>
                     <td class="whitespace-nowrap px-4 py-3">{% include "components/data_display/status_badge.html" with label=appointment.get_status_display variant=appointment.status_variant %}</td>
+                    <td class="whitespace-nowrap px-4 py-3">
+                      {% if appointment.sync_status == "not_required" %}
+                        <span class="text-xs text-muted">Não associado</span>
+                      {% elif appointment.sync_status == "synced" %}
+                        {% include "components/data_display/status_badge.html" with label="Sincronizada" variant="success" %}
+                      {% elif appointment.sync_status == "failed" %}
+                        {% include "components/data_display/status_badge.html" with label="Falha Google" variant="danger" %}
+                      {% else %}
+                        {% include "components/data_display/status_badge.html" with label="Sincronização pendente" variant="warning" %}
+                      {% endif %}
+                      {% if appointment.sync_last_error and appointment.sync_status == "failed" %}
+                        <p class="mt-1 max-w-48 truncate text-[11px] text-danger" title="{{ appointment.sync_last_error }}">{{ appointment.sync_last_error }}</p>
+                      {% endif %}
+                    </td>
                     <td class="whitespace-nowrap px-4 py-3 text-right">
                       <a href="{% url 'appointments:appointment_detail' appointment.public_id %}" class="text-sm font-medium text-primary hover:underline">Detalhes</a>
                     </td>

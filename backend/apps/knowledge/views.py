@@ -9,9 +9,16 @@ from apps.organizations.mixins import TenantPermissionRequiredMixin
 from apps.organizations.permissions import has_permission
 
 from . import services
-from .forms import AIAgentForm, KnowledgeBaseForm, KnowledgeDocumentForm
-from .models import AIAgent, KnowledgeBase, KnowledgeDocument
+from .forms import (
+    AIAgentForm,
+    AIEmbeddingConfigurationForm,
+    KnowledgeBaseForm,
+    KnowledgeDocumentForm,
+    PreviewForm,
+)
+from .models import AIAgent, AIEmbeddingConfiguration, KnowledgeBase, KnowledgeDocument
 from .tasks import process_document as process_document_task
+from .tools import TOOL_DEFINITIONS
 
 
 def _can(request, key):
@@ -51,6 +58,9 @@ class KnowledgeHomeView(TenantPermissionRequiredMixin, TemplateView):
                 .order_by("name")
             ),
             "agents": list(AIAgent.objects.filter(tenant=tenant).prefetch_related("knowledge_bases").order_by("name")),
+            "embedding_configuration": AIEmbeddingConfiguration.objects.filter(
+                tenant=tenant
+            ).first(),
             "can_manage_knowledge": _can(self.request, "knowledge.manage"),
             "can_manage_agents": _can(self.request, "ai_agents.manage"),
             **_navigation_context("Conhecimento & IA"),
@@ -129,13 +139,149 @@ class AIAgentCreateView(TenantPermissionRequiredMixin, View):
                 name=data["name"],
                 instructions=data.get("instructions", ""),
                 personality=data.get("personality", ""),
+                chat_provider=data["chat_provider"],
+                chat_model=data.get("chat_model", ""),
+                chat_base_url=data.get("chat_base_url", ""),
+                chat_api_key=data.get("chat_api_key", ""),
+                channel=data.get("channel"),
+                temperature=data["temperature"],
+                max_tokens_per_day=data["max_tokens_per_day"],
+                max_context_tokens=data["max_context_tokens"],
+                input_cost_per_1k=data.get("input_cost_per_1k") or 0,
+                output_cost_per_1k=data.get("output_cost_per_1k") or 0,
                 knowledge_base_ids=list(data.get("knowledge_bases").values_list("id", flat=True)),
                 is_active=data.get("is_active", True),
+                auto_attendance=data.get("auto_attendance", True),
+                allowed_actions=list(data.get("allowed_actions") or []),
+                handoff_rules=data.get("handoff_rules") or {},
             )
         except ValidationError as exc:
             form.add_error(None, exc.messages[0])
             return render(request, "knowledge/agent_form.html", {"form": form, **_navigation_context("Novo agente")})
         messages.success(request, "Agente de IA criado.")
+        return redirect("knowledge:home")
+
+
+class AIAgentUpdateView(TenantPermissionRequiredMixin, View):
+    permission_key = "ai_agents.manage"
+
+    def _agent(self, request, public_id):
+        return get_object_or_404(
+            AIAgent.objects.filter(tenant=request.tenant), public_id=public_id
+        )
+
+    def get(self, request, public_id):
+        agent = self._agent(request, public_id)
+        form = AIAgentForm(tenant=request.tenant, agent=agent)
+        return render(
+            request,
+            "knowledge/agent_form.html",
+            {
+                "form": form,
+                "agent": agent,
+                "is_edit": True,
+                **_navigation_context("Editar agente"),
+            },
+        )
+
+    def post(self, request, public_id):
+        agent = self._agent(request, public_id)
+        form = AIAgentForm(request.POST, tenant=request.tenant, agent=agent)
+        if not form.is_valid():
+            return render(
+                request,
+                "knowledge/agent_form.html",
+                {
+                    "form": form,
+                    "agent": agent,
+                    "is_edit": True,
+                    **_navigation_context("Editar agente"),
+                },
+            )
+        data = form.cleaned_data
+        try:
+            services.update_agent(
+                tenant=request.tenant,
+                agent=agent,
+                actor=request.user,
+                membership=request.membership,
+                name=data["name"],
+                description=data.get("description", ""),
+                instructions=data.get("instructions", ""),
+                personality=data.get("personality", ""),
+                chat_provider=data["chat_provider"],
+                chat_model=data.get("chat_model", ""),
+                chat_base_url=data.get("chat_base_url", ""),
+                chat_api_key=data.get("chat_api_key", ""),
+                channel=data.get("channel"),
+                temperature=data["temperature"],
+                max_tokens_per_day=data["max_tokens_per_day"],
+                max_context_tokens=data["max_context_tokens"],
+                input_cost_per_1k=data.get("input_cost_per_1k") or 0,
+                output_cost_per_1k=data.get("output_cost_per_1k") or 0,
+                knowledge_base_ids=list(
+                    data.get("knowledge_bases").values_list("id", flat=True)
+                ),
+                is_active=data.get("is_active", True),
+                auto_attendance=data.get("auto_attendance", True),
+                allowed_actions=list(data.get("allowed_actions") or []),
+                handoff_rules=data.get("handoff_rules") or {},
+            )
+        except ValidationError as exc:
+            form.add_error(None, "; ".join(exc.messages))
+            return render(
+                request,
+                "knowledge/agent_form.html",
+                {
+                    "form": form,
+                    "agent": agent,
+                    "is_edit": True,
+                    **_navigation_context("Editar agente"),
+                },
+            )
+        messages.success(request, "Agente de IA actualizado.")
+        return redirect("knowledge:home")
+
+
+class AIEmbeddingConfigurationView(TenantPermissionRequiredMixin, View):
+    permission_key = "ai_agents.manage"
+
+    def _render(self, request, form):
+        return render(
+            request,
+            "knowledge/embedding_form.html",
+            {
+                "form": form,
+                **_navigation_context("Embeddings"),
+            },
+        )
+
+    def get(self, request):
+        config = AIEmbeddingConfiguration.objects.filter(tenant=request.tenant).first()
+        return self._render(
+            request, AIEmbeddingConfigurationForm(configuration=config)
+        )
+
+    def post(self, request):
+        config = AIEmbeddingConfiguration.objects.filter(tenant=request.tenant).first()
+        form = AIEmbeddingConfigurationForm(request.POST, configuration=config)
+        if not form.is_valid():
+            return self._render(request, form)
+        try:
+            services.save_embedding_configuration(
+                tenant=request.tenant,
+                actor=request.user,
+                membership=request.membership,
+                **form.cleaned_data,
+            )
+        except ValidationError as exc:
+            form.add_error(None, "; ".join(exc.messages))
+            return self._render(request, form)
+        messages.success(
+            request,
+            "Configuração de embeddings guardada. Reprocessa os documentos existentes "
+            "se alteraste o provider ou o modelo.",
+        )
         return redirect("knowledge:home")
 
 
@@ -213,3 +359,76 @@ class AIAgentToggleView(TenantPermissionRequiredMixin, View):
         else:
             messages.success(request, "Estado do agente actualizado.")
         return redirect("knowledge:home")
+
+
+class AIAgentDetailView(TenantPermissionRequiredMixin, View):
+    permission_key = "ai_agents.view"
+    template_name = "knowledge/agent_detail.html"
+
+    def _agent(self, request, public_id):
+        return get_object_or_404(
+            AIAgent.objects.filter(tenant=request.tenant).select_related(
+                "channel", "model_configuration"
+            ),
+            public_id=public_id,
+        )
+
+    def _context(self, request, agent, *, form=None, preview=None):
+        from .models import AIAgentExecution
+
+        executions = list(
+            AIAgentExecution.objects.filter(ai_agent=agent)
+            .select_related("conversation", "handoff_to")
+            .order_by("-created_at", "-id")[:25]
+        )
+        kbs = list(agent.knowledge_bases.all())
+        kb_state = []
+        for kb in kbs:
+            docs = list(kb.documents.all())
+            ready = sum(1 for doc in docs if doc.processing_status == "ready")
+            chunks = sum(doc.chunk_count for doc in docs)
+            kb_state.append(
+                {
+                    "kb": kb,
+                    "documents": len(docs),
+                    "ready": ready,
+                    "chunks": chunks,
+                    "indexed": bool(docs) and ready == len(docs),
+                }
+            )
+        return {
+            "agent": agent,
+            "kb_state": kb_state,
+            "executions": executions,
+            "preview_form": form or PreviewForm(),
+            "preview": preview,
+            "can_manage_agents": _can(request, "ai_agents.manage"),
+            "tool_definitions": TOOL_DEFINITIONS,
+            "allowed_tools": list(agent.allowed_actions or []),
+            **_navigation_context("Agente de IA"),
+        }
+
+    def get(self, request, public_id):
+        agent = self._agent(request, public_id)
+        return render(request, self.template_name, self._context(request, agent))
+
+    def post(self, request, public_id):
+        agent = self._agent(request, public_id)
+        if not _can(request, "ai_agents.manage"):
+            from django.core.exceptions import PermissionDenied
+
+            raise PermissionDenied
+        form = PreviewForm(request.POST)
+        preview = None
+        if form.is_valid():
+            try:
+                preview = services.preview_agent(
+                    tenant=request.tenant, agent=agent, query=form.cleaned_data["query"]
+                )
+            except ValidationError as exc:
+                messages.error(request, " ".join(exc.messages))
+        return render(
+            request,
+            self.template_name,
+            self._context(request, agent, form=form, preview=preview),
+        )

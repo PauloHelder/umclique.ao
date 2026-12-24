@@ -514,6 +514,27 @@ def _check_within_availability(tenant, professional, start_at, end_at) -> None:
         )
 
 
+def _check_external_busy(
+    tenant, professional, start_at, end_at, *, exclude_appointment_public_id: str = ""
+) -> None:
+    """Bloqueia horários ocupados em calendários Google associados ao profissional."""
+    from . import google_sync
+
+    intervals = google_sync.external_busy_intervals(
+        tenant,
+        professional,
+        start_at,
+        end_at,
+        ignore_appointment_public_id=exclude_appointment_public_id,
+    )
+    for busy_start, busy_end in intervals:
+        if busy_start < end_at and busy_end > start_at:
+            raise AppointmentConflictError(
+                "Este horário está ocupado na agenda Google do profissional. "
+                "Escolhe outro horário disponível."
+            )
+
+
 def _check_no_conflict(tenant, professional, start_at, end_at, *, exclude_pk=None) -> None:
     qs = Appointment.objects.filter(
         professional=professional,
@@ -865,6 +886,8 @@ def _create_appointment_core(
     actor=None,
     reason: str = "",
     notify_professional: bool = True,
+    origin: str = Appointment.Origin.AGENDA,
+    exclude_google_public_id: str = "",
 ) -> Appointment:
     if status not in (Appointment.Status.REQUESTED, Appointment.Status.CONFIRMED):
         raise ValidationError("Uma nova marcacao so pode comecar como solicitada ou confirmada.")
@@ -873,6 +896,28 @@ def _create_appointment_core(
     end = appointment_end(service.duration_minutes, start)
     _check_no_conflict(tenant, professional, start, end)
     _check_within_availability(tenant, professional, start, end)
+    from . import google_sync
+
+    try:
+        _check_external_busy(
+            tenant,
+            professional,
+            start,
+            end,
+            exclude_appointment_public_id=exclude_google_public_id,
+        )
+    except google_sync.ExternalAvailabilityUnavailableError:
+        # Google indisponível/expirado: não oferece horários falsos, mas a
+        # marcação avança como pendente (sem confirmação) e o sync obrigatório
+        # decide depois — se falhar, fica FAILED + handoff humano.
+        pass
+
+    requires_google_sync = bool(google_sync.active_calendars(tenant, professional))
+    pending_confirmation = False
+    if requires_google_sync and status == Appointment.Status.CONFIRMED:
+        # Só confirma depois de o evento ser escrito no Google Calendar.
+        status = Appointment.Status.REQUESTED
+        pending_confirmation = True
     with transaction.atomic():
         appointment = Appointment(
             tenant=tenant,
@@ -882,9 +927,16 @@ def _create_appointment_core(
             start_at=start,
             end_at=end,
             status=status,
+            origin=origin,
             notes=_safe_text(notes),
             created_by=actor if getattr(actor, "is_authenticated", False) else None,
         )
+        if requires_google_sync:
+            google_sync.prepare_create(
+                tenant,
+                appointment,
+                pending_confirmation=pending_confirmation or None,
+            )
         try:
             appointment.save()
         except IntegrityError as exc:
@@ -901,13 +953,17 @@ def _create_appointment_core(
             actor=actor,
             reason=reason or "Marcacao criada.",
         )
+        if requires_google_sync:
+            google_sync.enqueue_sync(
+                tenant_id=tenant.pk, appointment_id=appointment.pk, action="create"
+            )
     with tenant_context(tenant):
         _log_appointment_activity(
             tenant=tenant,
             appointment=appointment,
             description=f"Marcacao criada para {service.name} em {_format_when(start)}.",
             actor=actor,
-            metadata={"event": "created"},
+            metadata={"event": "created", "origin": origin},
         )
         if notify_professional and status == Appointment.Status.CONFIRMED:
             _notify_status_change(
@@ -936,6 +992,7 @@ def create_appointment(
     notes: str = "",
     status: str = Appointment.Status.REQUESTED,
     enforce_permission: bool = True,
+    origin: str = Appointment.Origin.AGENDA,
 ) -> Appointment:
     "Cria uma marcacao. actor=None representa pedido de cliente/automacao autorizado."
     resolved = None
@@ -954,6 +1011,7 @@ def create_appointment(
             notes=notes,
             status=status,
             actor=actor,
+            origin=origin,
         )
         try:
             from apps.automation.hooks import appointment_created
@@ -984,9 +1042,30 @@ def confirm_appointment(*, tenant, appointment: Appointment, actor, membership=N
             raise ValidationError("Marcacao nao encontrada nesta organizacao.")
         if appointment.status not in (Appointment.Status.REQUESTED, Appointment.Status.RESCHEDULED):
             raise ValidationError("So marcacoes solicitadas ou remarcadas podem ser confirmadas.")
+        from . import google_sync
+
+        if google_sync.sync_required(tenant, appointment) and appointment.sync_status != Appointment.SyncStatus.SYNCED:
+            appointment.sync_pending_confirmation = True
+            appointment.save(update_fields=["sync_pending_confirmation", "updated_at"])
+            action = "update" if appointment.google_event_id else "create"
+            synced = google_sync.perform_sync(tenant, appointment, action)
+            appointment.refresh_from_db()
+            if not synced:
+                raise ValidationError(
+                    appointment.sync_last_error
+                    or "Não foi possível sincronizar a marcação com o Google Calendar."
+                )
+            if appointment.status == Appointment.Status.CONFIRMED:
+                return appointment
+            if appointment.status not in (
+                Appointment.Status.REQUESTED,
+                Appointment.Status.RESCHEDULED,
+            ):
+                raise ValidationError("A marcacao mudou de estado durante a sincronizacao.")
         previous = appointment.status
         appointment.status = Appointment.Status.CONFIRMED
-        appointment.save(update_fields=["status", "updated_at"])
+        appointment.sync_pending_confirmation = False
+        appointment.save(update_fields=["status", "sync_pending_confirmation", "updated_at"])
         _record_history(tenant=tenant, appointment=appointment, from_status=previous, to_status=appointment.status, actor=actor)
     with tenant_context(tenant):
         _log_appointment_activity(tenant=tenant, appointment=appointment, description="Marcacao confirmada.", actor=actor, metadata={"event": "confirmed", "from_status": previous})
@@ -1000,17 +1079,36 @@ def _require_active_for_change(appointment: Appointment, action_label: str) -> N
 
 
 @transaction.atomic
-def cancel_appointment(*, tenant, appointment: Appointment, actor, membership=None, reason: str = "") -> Appointment:
+def cancel_appointment(*, tenant, appointment: Appointment, actor, membership=None, reason: str = "", enforce_permission: bool = True) -> Appointment:
     _assert_tenant(tenant, appointment, "A marcacao")
-    resolved = _require_permission(tenant, actor, membership, "appointments.manage")
+    resolved = None
+    if enforce_permission and actor is not None:
+        resolved = _require_permission(tenant, actor, membership, "appointments.manage")
     with tenant_context(tenant, resolved):
         appointment = _reload_locked_appointment(tenant, appointment)
         _require_active_for_change(appointment, "cancelar")
         previous = appointment.status
         appointment.status = Appointment.Status.CANCELLED
         appointment.cancelled_reason = _safe_text(reason, max_length=255)
-        appointment.save(update_fields=["status", "cancelled_reason", "updated_at"])
+        appointment.sync_pending_confirmation = False
+        from . import google_sync
+
+        sync_needed = google_sync.prepare_delete(tenant, appointment)
+        appointment.save(
+            update_fields=[
+                "status",
+                "cancelled_reason",
+                "sync_status",
+                "sync_token",
+                "sync_pending_confirmation",
+                "updated_at",
+            ]
+        )
         _record_history(tenant=tenant, appointment=appointment, from_status=previous, to_status=appointment.status, actor=actor, reason=reason)
+        if sync_needed:
+            google_sync.enqueue_sync(
+                tenant_id=tenant.pk, appointment_id=appointment.pk, action="delete"
+            )
     with tenant_context(tenant):
         _log_appointment_activity(tenant=tenant, appointment=appointment, description="Marcacao cancelada." + (f" Motivo: {appointment.cancelled_reason}" if appointment.cancelled_reason else ""), actor=actor, metadata={"event": "cancelled", "from_status": previous, "reason": appointment.cancelled_reason})
         _notify_status_change(tenant=tenant, appointment=appointment, actor=actor, event="cancelled")
@@ -1018,9 +1116,11 @@ def cancel_appointment(*, tenant, appointment: Appointment, actor, membership=No
 
 
 @transaction.atomic
-def reschedule_appointment(*, tenant, appointment: Appointment, actor, membership=None, start_at, professional=None, service=None, notes=None, reason: str = "") -> Appointment:
+def reschedule_appointment(*, tenant, appointment: Appointment, actor, membership=None, start_at, professional=None, service=None, notes=None, reason: str = "", enforce_permission: bool = True) -> Appointment:
     _assert_tenant(tenant, appointment, "A marcacao")
-    resolved = _require_permission(tenant, actor, membership, "appointments.manage")
+    resolved = None
+    if enforce_permission and actor is not None:
+        resolved = _require_permission(tenant, actor, membership, "appointments.manage")
     with tenant_context(tenant, resolved):
         appointment = _reload_locked_appointment(tenant, appointment)
         _require_active_for_change(appointment, "remarcar")
@@ -1031,18 +1131,44 @@ def reschedule_appointment(*, tenant, appointment: Appointment, actor, membershi
         end = appointment_end(new_service.duration_minutes, start)
         _check_no_conflict(tenant, new_professional, start, end, exclude_pk=appointment.pk)
         _check_within_availability(tenant, new_professional, start, end)
+        _check_external_busy(
+            tenant,
+            new_professional,
+            start,
+            end,
+            exclude_appointment_public_id=str(appointment.public_id),
+        )
         previous = appointment.status
         appointment.professional = new_professional
         appointment.service = new_service
         appointment.start_at = start
         appointment.end_at = end
         appointment.status = Appointment.Status.RESCHEDULED
-        update_fields = ["professional", "service", "start_at", "end_at", "status", "updated_at"]
+        # Invalida lembretes antigos: a nova data/hora precisa de novo lembrete.
+        appointment.reminder_sent_at = None
+        update_fields = [
+            "professional",
+            "service",
+            "start_at",
+            "end_at",
+            "status",
+            "reminder_sent_at",
+            "updated_at",
+        ]
         if notes is not None:
             appointment.notes = _safe_text(notes)
             update_fields.append("notes")
+        from . import google_sync
+
+        sync_needed = google_sync.prepare_update(tenant, appointment)
+        if sync_needed:
+            update_fields.extend(["sync_status", "sync_token"])
         appointment.save(update_fields=update_fields)
         _record_history(tenant=tenant, appointment=appointment, from_status=previous, to_status=appointment.status, actor=actor, reason=reason or f"Remarcada para {_format_when(start)}.")
+        if sync_needed:
+            google_sync.enqueue_sync(
+                tenant_id=tenant.pk, appointment_id=appointment.pk, action="update"
+            )
     with tenant_context(tenant):
         _log_appointment_activity(tenant=tenant, appointment=appointment, description=f"Marcacao remarcada para {_format_when(appointment.start_at)} com {appointment.professional.full_name}.", actor=actor, metadata={"event": "rescheduled", "from_status": previous, "reason": reason})
         _notify_status_change(tenant=tenant, appointment=appointment, actor=actor, event="rescheduled")

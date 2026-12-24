@@ -53,13 +53,14 @@ Tenant 1─1 Organization 1─* Membership *─1 User
                     │        └──* WorkflowExecution ──* WorkflowLog
                     │
                     ├──* KnowledgeBase ──* KnowledgeDocument ──* DocumentChunk
+                    ├──1 AIEmbeddingConfiguration
                     ├──* AIAgent ──* AIAgentExecution
                     ├──* Campaign ──* CampaignRecipient ──* CampaignEvent
                     ├──* Plan (via Subscription) ──* Invoice ──* Payment
                     ├──* UsageRecord
                     └──* AuditLog / Notification
 
-[Global] Plan, Role do sistema, Permission, AIModelConfiguration
+[Global] Plan, Role do sistema, Permission, AIModelConfiguration legado
 [Operadora] ServiceContract, ImplementationProject, SupportTicket, SupportActivity, InternalTask
 ```
 
@@ -752,18 +753,29 @@ Registo bruto de eventos Meta (PRD 4.2) — para reprocessamento e auditoria.
 
 **Consulta RAG:** filtro obrigatório `tenant_id` + `knowledge_base_id` antes de similaridade — nunca busca global.
 
-### `ai_model_configuration` (global)
+### `ai_model_configuration` (global/legado)
 
 | Campo | Tipo |
 |---|---|
 | id | |
-| provider | Char(40) | `openai`, `openai_compatible`, `ollama` — três suportados via adaptador `LLMProvider` |
+| provider | Char(40) | Configuração legada/global para compatibilidade e fallback de embeddings |
 | model | Char(80) | |
 | base_url | URL | nullable — para `openai_compatible` (OpenRouter, DeepSeek, LM Studio…) e `ollama` (ex.: `http://ollama:11434`) |
 | api_key_encrypted | Text | nullable — não exigida em `ollama` |
-| is_active | Bool | **apenas um provider activo por defeito: `openai`** (decisão TD-05); os outros ficam registados mas inactivos até activação |
+| is_active | Bool | fallback global para instalações/agents legados |
 | input_cost_per_1k / output_cost_per_1k | Decimal | para custeio |
 | max_context_tokens | Int | |
+
+### `ai_embedding_configuration` (por tenant)
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| id / tenant_id | FK | uma configuração por organização |
+| provider | Char(40) | `openai`, `gemini`, `openai_compatible`, `ollama` |
+| model | Char(100) | modelo de embeddings |
+| base_url | URL | obrigatório para Ollama/OpenAI-compatible |
+| api_key_encrypted | Text | chave da própria organização, cifrada |
+| created_at / updated_at | | |
 
 ### `ai_agent`
 
@@ -775,9 +787,15 @@ Registo bruto de eventos Meta (PRD 4.2) — para reprocessamento e auditoria.
 | description | Text | |
 | personality | Text | |
 | instructions | Text | system prompt |
-| model_configuration_id | FK → ai_model_configuration | |
+| model_configuration_id | FK → ai_model_configuration, nullable | fallback legado; os novos agentes usam provider/chat_key próprios |
+| chat_provider | Char(30) | `openai`, `gemini`, `anthropic`, `openrouter`, `openai_compatible`, `ollama` |
+| chat_model | Char(120) | modelo usado para conversa |
+| chat_api_key_encrypted | Text | chave da organização, cifrada |
+| chat_base_url | URL | para gateways compatíveis e Ollama |
+| input_cost_per_1k / output_cost_per_1k | Decimal | estimativa por agente |
+| max_context_tokens | Int | limite de contexto do agente |
 | knowledge_base_ids | M2M | bases autorizadas |
-| channel_id | FK → channel | nullable — canal onde actua |
+| channel_id | FK → channel | nullable — canal onde actua; no máximo um agente activo por canal |
 | schedule | JSONB | horário `{weekday, start, end}` |
 | max_tokens_per_day | Int | limite (PRD 8.5) |
 | temperature | Numeric(3,2) | default 0.3 |
@@ -1083,6 +1101,56 @@ Estas tabelas são **globais da plataforma** (tenant da própria empresa umcliqu
 - Seeds obrigatórios: `Permission` (matriz `PERMISSIONS_MATRIX.md`), `Role` do sistema, `Plan` inicial, `AIModelConfiguration` default.
 - Mudanças de esquema que afetem API externa exigem nota no `CHANGELOG.md` (regra 15.1.19).
 - Backups: `pg_dump` diário + WAL archiving (PRD 5.5); restore testado no Sprint 15.
+
+---
+
+## 13. Sprint addendum — Google Calendar, IA com ferramentas e Omnichat
+
+Campos e tabelas novos (migrations `appointments/0002`, `whatsapp/0003`,
+`knowledge/0007`/`0008`):
+
+### `appointment` (campos novos)
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| origin | Char(20) | `agenda`, `whatsapp_ai`, `whatsapp_human`, `automation`, `api` |
+| google_event_id | Char(200) | `eventId` estável `umclique<uuid>` (idempotente em retries) |
+| google_synced_calendar_ids | JSON list | calendários onde o evento existe |
+| sync_status | Char(20) | `not_required`, `pending`, `synced`, `failed` |
+| sync_pending_confirmation | Bool | confirmação ao cliente só após sync OK |
+| sync_token / sync_attempts | Char(64) / Int | rastreio de tentativas |
+| sync_last_attempt_at / sync_last_success_at | DateTime null | |
+| sync_last_error | Text | erro seguro (nunca tokens) |
+
+### `google_connection` (novo)
+
+Uma ligação OAuth por organização: `google_account_email`, tokens cifrados
+(`access_token_encrypted`, `refresh_token_encrypted`), `token_expires_at`, `scopes`,
+`status` (`connected|expired|error|disconnected`), `last_success_at`, `last_error`,
+`connected_by_id` e `simulated_events` (JSON, só adaptador simulado).
+Unique por `tenant`.
+
+### `professional_calendar` (novo)
+
+Associação explícita calendário ↔ profissional/recurso: `connection_id`,
+`professional_id`, `google_calendar_id`, `summary`, `timezone`, `access_role`
+(só `owner`/`writer` são elegíveis a escrita), `is_active`, `simulated_busy` (JSON).
+Unique `(tenant, professional, google_calendar_id)`.
+
+### `conversation` (campos novos)
+
+- `ai_paused` (bool): handoff activo; a IA não responde até reautorização.
+
+### `ai_agent` (campos novos)
+
+- `auto_attendance` (bool): interruptor de auto-atendimento por canal (não afecta
+  atendimento humano); unique parcial por canal activo.
+
+### `ai_agent_execution` (campos novos)
+
+- `execution_type` (`conversational|rag|tool|handoff`), `tool_calls` (JSON list),
+  `sources` (JSON list com `document_id`, `knowledge_base_id`, `title`, `score`,
+  `chunk_id`).
 
 ---
 
