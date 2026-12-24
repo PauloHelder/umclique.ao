@@ -1,6 +1,7 @@
-{% extends "base/dashboard_base.html" %}
+{% extends "base/form_drawer.html" %}
+{% block drawer_label %}Nova campanha{% endblock %}
 {% block title %}Nova campanha — Marketing{% endblock %}
-{% block content %}
+{% block drawer_content %}
   {% include "components/layout/page_intro.html" with title="Nova campanha" lead="Selecciona uma lista ou segmento e regista o consentimento antes do envio." breadcrumbs=breadcrumbs back_url=back_url back_label=back_label %}
   <form method="post" class="max-w-3xl space-y-4 rounded-xl border border-border bg-surface p-5 shadow-card">
     {% csrf_token %}

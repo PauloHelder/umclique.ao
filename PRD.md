@@ -1708,6 +1708,71 @@ Objectivo: tornar a plataforma capaz de gerir operações empresariais sem depen
 
 - [x] Sprint concluída
 
+### SPRINT 09A — Aditamento: WhatsApp Inteligente, Google Calendar e Omnichat (PRD 15A)
+
+Incremento transversal (Módulos 04, 05, 06, 08 e 09) construído sobre o monolito
+Django existente, sem reescrita e sem novas dependências de frontend. Conclui também
+as lacunas do Módulo 13 apontadas na auditoria (`docs/AUDITORIA_PRD.md`).
+
+**Atendimento inteligente WhatsApp (Módulos 04/09):**
+
+- [x] Ferramentas reais do agente: `consultar_disponibilidade`, `criar_marcacao`,
+  `remarcar_marcacao`, `cancelar_marcacao`, `consultar_marcacao` (autorizadas por agente).
+- [x] Execuções classificadas (`conversational` / `rag` / `tool` / `handoff`) com
+  fontes, chamadas de ferramenta e latência no histórico do agente.
+- [x] Handoff humano com pausa da IA (`ai_paused`) — sem respostas tardias — e
+  reautorização pelo botão "Reautorizar IA" no inbox.
+- [x] Interruptor de auto-atendimento por canal (`auto_attendance`) sem afectar o
+  atendimento humano; pré-visualização isolada com dados fictícios.
+- [x] Ecraã de canais: lista (nome, número, estado, último evento, agente) e detalhe
+  com credenciais mascaradas, configuração de webhook, teste de ligação, histórico de
+  erros e associação do agente.
+
+**Google Calendar (Módulo 08):**
+
+- [x] Cliente OAuth 2.0 sem dependências externas (`urllib`), tokens cifrados por
+  organização, nunca expostos a HTML/logs/agentes.
+- [x] Associação explícita calendário ↔ profissional; escrita apenas em calendários
+  autorizados; free/busy a bloquear disponibilidade (eventos externos nunca viram marcações).
+- [x] Sincronização unidireccional idempotente (`eventId` estável), enfileiramento
+  transacional, retry único autorizado sem duplicar eventos.
+- [x] Confirmação ao cliente apenas após resultado consistente; Google indisponível →
+  pendente/falha + handoff, sem confirmação falsa; erros seguros visíveis.
+- [x] Remarcar/cancelar actualizam o evento, o histórico e invalidam lembretes.
+- [x] Ecraã Google Calendar: ligação (ligar/reautorizar/desligar/testar), calendários
+  elegíveis, associações explícitas e regras de sincronização.
+
+**Agenda e Omnichat (Módulos 05/06/08):**
+
+- [x] Agenda com filtros de serviço, estado e origem; indicadores e detalhe de
+  sincronização por marcação com retry único.
+- [x] Omnichat com painel de contexto off-canvas (400px) e separadores
+  Contacto / Histórico / Marcações / Agente, fragmentos HTMX lazy, fecho por
+  `Esc`/botão com foco e scroll preservados, e reautorização da IA.
+- [x] Inbox com visual tipo WhatsApp: avatares com iniciais, lista de conversas com
+  hora/última mensagem/contador, cabeçalho "online", bolhas com hora e ticks de
+  entrega (✓/✓✓/✗), fundo de conversa e barra de resposta integrada.
+- [x] Layout: formulários em off-canvas (painel deslizante com as mesmas views/URLs)
+  e menu Organização/Equipa movido para o menu superior.
+
+**Plataforma (Módulo 13 — auditoria #4):**
+
+- [x] Gestão de planos no painel: preços, dias de teste, funcionalidades (inclui `ai`)
+  e limites (inclui `ai_agents`/`ai_tokens`), tudo auditado (`plan.updated`).
+- [x] Atribuição manual de planos às organizações com estado actual do plano visível.
+
+**Critérios de aceitação:**
+
+- Webhook sintético → uma conversa, uma resposta da IA e replay idempotente.
+- Resposta da KB com fontes do próprio tenant, sem dados inventados.
+- Reserva com opções reais e evento Google apenas após resultado consistente.
+- Conflito no mesmo recurso → uma reserva vence, a outra recebe alternativas.
+- Retry sem duplicar eventos; remarcar/cancelar actualizam evento e histórico.
+- Credenciais Google cifradas e isoladas por tenant; Omnichat abre/fecha por teclado
+  e botão preservando o contexto.
+
+- [x] Sprint concluída (24/12/2026) — 430 testes automatizados
+
 ### SPRINT 10 — Marketing & Campaigns
 
 - Segmentação.

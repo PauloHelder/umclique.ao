@@ -1,6 +1,7 @@
-{% extends "base/dashboard_base.html" %}
+{% extends "base/form_drawer.html" %}
+{% block drawer_label %}{% if is_edit %}Editar serviço{% else %}Novo serviço{% endif %}{% endblock %}
 {% block title %}{% if is_edit %}Editar serviço{% else %}Novo serviço{% endif %} — umclique{% endblock %}
-{% block content %}
+{% block drawer_content %}
   {% if is_edit %}
     {% include "components/layout/page_intro.html" with title="Editar serviço" lead="Actualiza a duração, o preço e o estado do serviço." %}
   {% else %}

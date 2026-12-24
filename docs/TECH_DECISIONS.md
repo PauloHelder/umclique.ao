@@ -168,13 +168,13 @@ Arranque: `python manage.py runserver` (dev) ou `gunicorn`/`uvicorn` via Docker 
 | `DJANGO_SETTINGS_MODULE` | todos | `config.settings.development` |
 | `DJANGO_SECRET_KEY` | todos | gerado por ambiente, nunca repetido |
 | `DJANGO_DEBUG` | dev = `True`, resto `False` | |
-| `DJANGO_ALLOWED_HOSTS` | staging, prod | `staging.umclique.ao` |
+| `DJANGO_ALLOWED_HOSTS` | staging, prod | `staging.bomclique.com` |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | staging, prod | `https://…` |
 | `DATABASE_URL` | todos | `postgresql://user:pass@db:5432/umclique` |
 | `REDIS_URL` | todos | `redis://redis:6379/0` |
 | `CELERY_BROKER_URL` | todos | igual a REDIS |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_FROM` | staging, prod (dev usa Mailhog) | SMTP trocável (TD-04) |
-| `DEFAULT_FROM_EMAIL` | todos | `no-reply@umclique.ao` |
+| `DEFAULT_FROM_EMAIL` | todos | `no-reply@bomclique.com` |
 | `META_APP_SECRET` | prod | validação de assinatura webhooks |
 | `META_WEBHOOK_VERIFY_TOKEN` | prod | verificação inicial do webhook |
 | `META_ACCESS_TOKEN` | prod | token de plataforma (se aplicável) |

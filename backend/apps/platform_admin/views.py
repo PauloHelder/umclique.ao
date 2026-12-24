@@ -9,12 +9,16 @@ from django.views.generic import FormView, TemplateView, View
 
 from apps.accounts.models import User
 from apps.billing import services as billing_services
-from apps.billing.models import Payment, Plan
+from apps.billing.models import Payment, Plan, Subscription
 from apps.organizations.models import Organization
 from apps.whatsapp.models import Channel
 
 from . import services
-from .forms import ManualSubscriptionActivationForm, PlatformUserCreateForm
+from .forms import (
+    ManualSubscriptionActivationForm,
+    PlatformPlanEditForm,
+    PlatformUserCreateForm,
+)
 
 
 class PlatformAdminRequiredMixin(LoginRequiredMixin):
@@ -61,7 +65,21 @@ class PlatformOrganizationsView(PlatformAdminRequiredMixin, TemplateView):
     template_name = 'platform_admin/organizations.html'
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx['organizations'] = services.list_organizations(actor=self.request.user)
+        organizations = services.list_organizations(actor=self.request.user)
+        # Subscrição mais recente de cada organização (mostra o plano actual e
+        # torna visível a atribuição manual de planos).
+        subscriptions = (
+            Subscription.objects.unscoped()
+            .select_related("plan")
+            .filter(organization__in=organizations)
+            .order_by("-created_at", "-id")
+        )
+        latest_by_org = {}
+        for subscription in subscriptions:
+            latest_by_org.setdefault(subscription.organization_id, subscription)
+        for organization in organizations:
+            organization.current_subscription = latest_by_org.get(organization.pk)
+        ctx['organizations'] = organizations
         return ctx
 
 
@@ -177,6 +195,52 @@ class PlatformPlansView(PlatformAdminRequiredMixin, TemplateView):
         ctx = super().get_context_data(**kwargs)
         ctx['plans'] = services.list_plans(actor=self.request.user)
         return ctx
+
+
+class PlatformPlanEditView(PlatformAdminRequiredMixin, FormView):
+    """Edi��o de pre�os, limites e funcionalidades de um plano (auditada)."""
+
+    page_label = "Editar plano"
+    form_class = PlatformPlanEditForm
+    template_name = "platform_admin/plan_form.html"
+
+    def get_plan(self):
+        return get_object_or_404(Plan, public_id=self.kwargs["public_id"])
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["plan"] = self.get_plan()
+        return kwargs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["plan_obj"] = self.get_plan()
+        return context
+
+    def form_valid(self, form):
+        plan = self.get_plan()
+        data = form.cleaned_data
+        try:
+            services.update_plan(
+                actor=self.request.user,
+                plan=plan,
+                name=data["name"],
+                description=data.get("description") or "",
+                price_monthly=data["price_monthly"],
+                price_annual=data["price_annual"],
+                currency=data["currency"],
+                trial_days=data["trial_days"],
+                is_active=bool(data.get("is_active")),
+                is_public=bool(data.get("is_public")),
+                limits=data["limits"],
+                features=data["features"],
+            )
+        except DjangoValidationError as exc:
+            for error in getattr(exc, "messages", [str(exc)]):
+                form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, "Plano actualizado e auditado.")
+        return redirect("platform_admin:plans")
 
 
 class PlatformPlanToggleView(PlatformAdminRequiredMixin, View):

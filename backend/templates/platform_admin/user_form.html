@@ -1,6 +1,7 @@
-{% extends "base/dashboard_base.html" %}
+{% extends "base/form_drawer.html" %}
+{% block drawer_label %}Novo utilizador{% endblock %}
 {% block title %}Novo utilizador — Plataforma{% endblock %}
-{% block content %}
+{% block drawer_content %}
   {% include "components/layout/page_intro.html" with title="Novo utilizador" lead="Cria uma conta e, opcionalmente, dá acesso imediato a uma organização." %}
   <form method="post" action="{% url 'platform_admin:user_create' %}" class="max-w-3xl rounded-xl border border-border bg-surface p-6 shadow-card">
     {% csrf_token %}

@@ -8,7 +8,7 @@ from django.contrib.staticfiles import finders
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 
-from apps.core.navigation import visible_navigation
+from apps.core.navigation import visible_navigation, visible_topbar_navigation
 from apps.notifications.services import unread_count
 from apps.organizations.services import get_active_memberships
 
@@ -27,6 +27,16 @@ def _icon_source(name: str) -> str:
         )
     with open(path, encoding="utf-8") as handle:
         return handle.read()
+
+
+@register.filter
+def initials(value) -> str:
+    """Iniciais para avatares: primeira letra do primeiro e do último nome."""
+    words = [word for word in str(value or "").strip().split() if word]
+    if not words:
+        return "?"
+    letters = words[0][0] + (words[-1][0] if len(words) > 1 else "")
+    return letters.upper()[:2]
 
 
 @register.simple_tag
@@ -56,4 +66,5 @@ def topbar(context):
         "csrf_token": context.get("csrf_token"),
         "unread_count": unread_count(user),
         "organization_count": get_active_memberships(user).count(),
+        "org_items": visible_topbar_navigation(request),
     }

@@ -210,3 +210,95 @@ def test_api_cria_utilizador(workspace, client):
     )
     assert forbidden.status_code == 403
     assert not User.objects.filter(email="bloqueado@x.ao").exists()
+
+# --- Gestao de planos e atribuicao manual (web do superadmin) ---------------
+
+
+def test_superadmin_edita_plano_web_funcionalidades_limites_e_audita(client):
+    admin = make_user("superadmin-plan-edit@x.ao", is_platform_admin=True)
+    plan = billing_services.create_plan(
+        actor=admin,
+        name="Dev Edit",
+        slug="dev-edit",
+        trial_days=14,
+        limits={"users": 1, "legacy_limit": 7},
+        features={"ai": False, "custom_flag": True},
+    )
+    client.force_login(admin)
+    url = f"/platform/plans/{plan.public_id}/editar/"
+
+    page = client.get(url)
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert "IA conversacional" in html
+    assert "Agentes de IA" in html
+    assert "Tokens de IA por mês" in html
+
+    response = client.post(
+        url,
+        {
+            "name": "Dev Edit",
+            "description": "editado pela web",
+            "price_monthly": "150000",
+            "price_annual": "1500000",
+            "currency": "AOA",
+            "trial_days": "30",
+            "is_active": "on",
+            "is_public": "on",
+            "limit_users": "5",
+            "limit_ai_agents": "3",
+            "limit_ai_tokens": "500000",
+            "feature_ai": "on",
+            "feature_whatsapp": "on",
+        },
+    )
+    assert response.status_code == 302
+
+    plan.refresh_from_db()
+    assert plan.features["ai"] is True
+    assert plan.features["whatsapp"] is True
+    assert plan.features.get("custom_flag") is True, "chaves desconhecidas devem ser preservadas"
+    assert plan.limits["users"] == 5
+    assert plan.limits["ai_agents"] == 3
+    assert plan.limits["ai_tokens"] == 500000
+    assert plan.limits.get("legacy_limit") == 7, "limites desconhecidos devem ser preservados"
+    assert plan.trial_days == 30
+    assert plan.price_monthly == billing_services.Plan.objects.get(pk=plan.pk).price_monthly
+    assert AuditLog.objects.filter(
+        action="plan.updated", target_id=str(plan.public_id)
+    ).exists()
+
+
+def test_edicao_de_plano_web_exige_superadmin(client, workspace):
+    admin = make_user("superadmin-plan-owner@x.ao", is_platform_admin=True)
+    plan = billing_services.create_plan(actor=admin, name="Privado", slug="privado")
+    client.force_login(workspace.owner)
+
+    response = client.get(f"/platform/plans/{plan.public_id}/editar/")
+
+    assert response.status_code == 403
+    plan.refresh_from_db()
+    assert plan.name == "Privado"
+
+
+def test_organizacoes_mostram_plano_actual_e_atribuicao_manual(client, workspace):
+    admin = make_user("superadmin-orgs@x.ao", is_platform_admin=True)
+    plan = billing_services.create_plan(
+        actor=admin, name="Trial Org", slug="trial-org", trial_days=14, features={"ai": True}
+    )
+    billing_services.start_trial(
+        tenant=workspace.tenant,
+        actor=admin,
+        plan=plan,
+        organization=workspace.organization,
+    )
+    client.force_login(admin)
+
+    page = client.get("/platform/organizations/")
+    html = page.content.decode()
+
+    assert page.status_code == 200
+    assert "Trial Org" in html
+    assert "Sem subscrição" not in html
+    assert "Atribuir plano" in html
+    assert f"/platform/organizations/{workspace.organization.public_id}/subscription/" in html

@@ -1,6 +1,7 @@
-﻿{% extends "base/dashboard_base.html" %}
+﻿{% extends "base/form_drawer.html" %}
+{% block drawer_label %}{% if is_edit %}Editar agente de IA{% else %}Novo agente de IA{% endif %}{% endblock %}
 {% block title %}{% if is_edit %}Editar agente de IA{% else %}Novo agente de IA{% endif %} — umclique{% endblock %}
-{% block content %}
+{% block drawer_content %}
   {% if is_edit %}
     {% include "components/layout/page_intro.html" with title="Editar agente de IA" lead="Configura o provider, o canal WhatsApp e as bases autorizadas." %}
   {% else %}

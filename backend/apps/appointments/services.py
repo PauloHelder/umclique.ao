@@ -662,7 +662,7 @@ def _send_contact_email(*, tenant, contact, subject: str, body: str) -> bool:
         sent = send_mail(
             subject,
             body,
-            getattr(settings, "DEFAULT_FROM_EMAIL", "no-reply@umclique.ao"),
+            getattr(settings, "DEFAULT_FROM_EMAIL", "no-reply@bomclique.com"),
             [recipient],
             fail_silently=False,
         )

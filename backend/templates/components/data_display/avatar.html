@@ -1,0 +1,6 @@
+{% load ui_tags %}
+{% comment %}Avatar circular com iniciais. Parâmetros: name, size (ex.: "size-10"), variant ("primary" | "accent").{% endcomment %}
+<span
+  class="inline-flex {{ size|default:'size-10' }} shrink-0 items-center justify-center rounded-full text-xs font-semibold {% if variant == 'accent' %}bg-accent text-primary-hover{% else %}bg-primary text-white{% endif %}"
+  aria-hidden="true"
+>{{ name|initials }}</span>

@@ -26,9 +26,9 @@ Definir no Easypanel (não commitar segredos):
 - `DJANGO_SETTINGS_MODULE=config.settings.production`
 - `DJANGO_SECRET_KEY=<gerar>`
 - `DJANGO_DEBUG=False`
-- `DJANGO_ALLOWED_HOSTS=app.seudominio.ao`
-- `DJANGO_CSRF_TRUSTED_ORIGINS=https://app.seudominio.ao`
-- `PUBLIC_BASE_URL=https://app.seudominio.ao` (links públicos de cancelamento de marketing)
+- `DJANGO_ALLOWED_HOSTS=app.bomclique.com`
+- `DJANGO_CSRF_TRUSTED_ORIGINS=https://app.bomclique.com`
+- `PUBLIC_BASE_URL=https://app.bomclique.com` (links públicos de cancelamento de marketing)
 - `DATABASE_URL=postgresql://...`
 - `REDIS_URL=redis://...`
 - `CELERY_BROKER_URL=redis://...`
@@ -42,7 +42,9 @@ Definir no Easypanel (não commitar segredos):
   depois de confirmar o login
 
 ## Domínio + SSL
-- No Easypanel, associar domínio ao serviço `web`.
+- Domínios do projecto: aplicação em `app.bomclique.com`, painel Easypanel em
+  `easypanel.bomclique.com` (apex `bomclique.com`).
+- No Easypanel, associar `app.bomclique.com` ao serviço `web`.
 - Activar SSL/Let's Encrypt no domínio.
 - Forçar HTTPS (DJANGO/Proxy).
 
@@ -54,7 +56,7 @@ Definir no Easypanel (não commitar segredos):
   o Docker compila-a em `backend/static/css/app.css` antes do `collectstatic`.
 
 ## Webhooks
-- Endpoint Meta: `https://<dominio>/webhooks/meta/whatsapp/`
+- Endpoint Meta: `https://app.bomclique.com/webhooks/meta/whatsapp/`
 - Configurar `META_WEBHOOK_VERIFY_TOKEN` e `META_APP_SECRET`.
 - Garantir que serviço `web` está público e `worker` está a correr.
 

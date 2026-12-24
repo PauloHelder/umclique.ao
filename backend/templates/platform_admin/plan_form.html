@@ -1,0 +1,61 @@
+{% extends "base/form_drawer.html" %}
+{% block drawer_label %}Editar plano{% endblock %}
+{% block title %}Editar plano — Plataforma{% endblock %}
+{% block drawer_content %}
+  {% include "components/layout/page_intro.html" with title="Editar plano" lead=plan_obj.name breadcrumbs=breadcrumbs back_url=back_url back_label=back_label %}
+  <form method="post" class="max-w-3xl space-y-5">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}<p class="text-sm text-danger">{{ error }}</p>{% endfor %}
+
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="plano-identidade">
+      <h2 id="plano-identidade" class="text-card-title font-semibold text-ink">Identidade e preços</h2>
+      <div class="mt-4 grid gap-4 sm:grid-cols-2">
+        <div><label class="mb-1 block text-[13px] font-medium text-ink" for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>{{ form.name }}{% for error in form.name.errors %}<p class="mt-1 text-xs text-danger">{{ error }}</p>{% endfor %}</div>
+        <div><label class="mb-1 block text-[13px] font-medium text-ink" for="{{ form.currency.id_for_label }}">{{ form.currency.label }}</label>{{ form.currency }}{% for error in form.currency.errors %}<p class="mt-1 text-xs text-danger">{{ error }}</p>{% endfor %}</div>
+        <div class="sm:col-span-2"><label class="mb-1 block text-[13px] font-medium text-ink" for="{{ form.description.id_for_label }}">{{ form.description.label }}</label>{{ form.description }}{% for error in form.description.errors %}<p class="mt-1 text-xs text-danger">{{ error }}</p>{% endfor %}</div>
+        <div><label class="mb-1 block text-[13px] font-medium text-ink" for="{{ form.price_monthly.id_for_label }}">{{ form.price_monthly.label }}</label>{{ form.price_monthly }}{% for error in form.price_monthly.errors %}<p class="mt-1 text-xs text-danger">{{ error }}</p>{% endfor %}</div>
+        <div><label class="mb-1 block text-[13px] font-medium text-ink" for="{{ form.price_annual.id_for_label }}">{{ form.price_annual.label }}</label>{{ form.price_annual }}{% for error in form.price_annual.errors %}<p class="mt-1 text-xs text-danger">{{ error }}</p>{% endfor %}</div>
+        <div><label class="mb-1 block text-[13px] font-medium text-ink" for="{{ form.trial_days.id_for_label }}">{{ form.trial_days.label }}</label>{{ form.trial_days }}{% for error in form.trial_days.errors %}<p class="mt-1 text-xs text-danger">{{ error }}</p>{% endfor %}</div>
+        <div class="space-y-2 pt-6">
+          <label class="flex items-center gap-2 text-sm text-ink">{{ form.is_active }} {{ form.is_active.label }}</label>
+          <label class="flex items-center gap-2 text-sm text-ink">{{ form.is_public }} {{ form.is_public.label }}</label>
+        </div>
+      </div>
+    </section>
+
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="plano-funcionalidades">
+      <h2 id="plano-funcionalidades" class="text-card-title font-semibold text-ink">Funcionalidades</h2>
+      <p class="mt-1 text-xs text-muted">Ex.: <code class="font-mono">ai</code> controla a IA conversacional (agentes e respostas automáticas).</p>
+      <div class="mt-4 grid gap-2 sm:grid-cols-2">
+        {% for field in form %}
+          {% if field.name|slice:":8" == "feature_" %}
+            <label class="flex items-center gap-2 rounded-lg border border-border bg-background/40 px-3 py-2 text-sm text-ink">{{ field }} {{ field.label }}</label>
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% for field in form.feature_ai.errors %}<p class="mt-1 text-xs text-danger">{{ field }}</p>{% endfor %}
+    </section>
+
+    <section class="rounded-xl border border-border bg-surface p-5 shadow-card" aria-labelledby="plano-limites">
+      <h2 id="plano-limites" class="text-card-title font-semibold text-ink">Limites (quotas)</h2>
+      <p class="mt-1 text-xs text-muted">Deixa vazio para remover o limite. <code class="font-mono">ai_agents</code> e <code class="font-mono">ai_tokens</code> limitam o uso de IA por mês.</p>
+      <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {% for field in form %}
+          {% if field.name|slice:":6" == "limit_" %}
+            <div>
+              <label class="mb-1 block text-[13px] font-medium text-ink" for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.help_text %}<p class="mt-1 text-[11px] text-muted">{{ field.help_text }}</p>{% endif %}
+              {% for error in field.errors %}<p class="mt-1 text-xs text-danger">{{ error }}</p>{% endfor %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </section>
+
+    <div class="flex flex-wrap items-center gap-3">
+      <button type="submit" class="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-primary-hover hover:brightness-95">Guardar plano</button>
+      <a href="{% url 'platform_admin:plans' %}" class="text-sm font-medium text-primary hover:underline">Cancelar</a>
+    </div>
+  </form>
+{% endblock %}

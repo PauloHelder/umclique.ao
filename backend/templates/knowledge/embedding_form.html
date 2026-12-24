@@ -1,6 +1,7 @@
-{% extends "base/dashboard_base.html" %}
+{% extends "base/form_drawer.html" %}
+{% block drawer_label %}Embeddings{% endblock %}
 {% block title %}Embeddings — Conhecimento & IA{% endblock %}
-{% block content %}
+{% block drawer_content %}
   {% include "components/layout/page_intro.html" with title="Provider de embeddings" lead="Configuração privada desta organização, usada para indexar e pesquisar os documentos das bases de conhecimento." %}
   <div class="mb-5 rounded-lg border border-info bg-info-bg p-4 text-sm text-ink">
     Usa OpenAI, Gemini ou Ollama para embeddings. Anthropic não fornece embeddings; podes

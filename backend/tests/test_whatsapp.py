@@ -1459,7 +1459,7 @@ def test_reprocessamento_de_webhooks_failed_por_superadmin(client, workspace, mo
     assert "falha simulada" in event.error_message
 
     monkeypatch.setattr(services, "_process_inbound_message", original)
-    admin = make_user("superadmin@umclique.ao", is_platform_admin=True)
+    admin = make_user("superadmin@bomclique.com", is_platform_admin=True)
     token, _ = Token.objects.get_or_create(user=admin)
     auth = {"HTTP_AUTHORIZATION": f"Token {token.key}"}
     api_response = client.post(
@@ -1498,7 +1498,7 @@ def test_reprocessamento_exige_superadmin(client, workspace):
 
 
 def test_reprocessamento_valida_provider_e_limit(client, workspace):
-    admin = make_user("superadmin2@umclique.ao", is_platform_admin=True)
+    admin = make_user("superadmin2@bomclique.com", is_platform_admin=True)
     token, _ = Token.objects.get_or_create(user=admin)
     auth = {"HTTP_AUTHORIZATION": f"Token {token.key}"}
 

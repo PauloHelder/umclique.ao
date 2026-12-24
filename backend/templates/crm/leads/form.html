@@ -1,6 +1,7 @@
-{% extends "base/dashboard_base.html" %}
+{% extends "base/form_drawer.html" %}
+{% block drawer_label %}{% if is_edit %}Editar lead{% else %}Novo lead{% endif %}{% endblock %}
 {% block title %}{% if is_edit %}Editar lead{% else %}Novo lead{% endif %} — umclique{% endblock %}
-{% block content %}
+{% block drawer_content %}
   {% if is_edit %}
     {% include "components/layout/page_intro.html" with title="Editar lead" lead="Actualiza o estado e os dados do lead. As mudanças de estado ficam no histórico do contacto." %}
   {% else %}

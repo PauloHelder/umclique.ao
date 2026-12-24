@@ -13,9 +13,11 @@ class ReplyForm(forms.Form):
         max_length=4096,
         widget=forms.Textarea(
             attrs={
-                "rows": 3,
+                "rows": 2,
                 "placeholder": "Escreve a resposta ao contacto…",
                 "maxlength": 4096,
+                # Estilo "barra de conversa": sem borda própria dentro do contentor.
+                "class": "flex-1 border-0 bg-transparent px-0 py-1 text-sm focus:ring-0",
             }
         ),
     )

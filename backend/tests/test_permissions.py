@@ -90,7 +90,7 @@ def test_atendente_tem_permissoes_limitadas_e_sem_faturacao(workspace):
 
 
 def test_superadmin_da_plataforma_tem_todas_as_permissoes(workspace):
-    admin = make_user("superadmin@umclique.ao", is_platform_admin=True)
+    admin = make_user("superadmin@bomclique.com", is_platform_admin=True)
 
     assert has_permission(admin, "qualquer.coisa.inexistente")
     assert has_permission(admin, "billing.manage")

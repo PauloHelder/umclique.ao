@@ -95,6 +95,10 @@ class ContentItemForm(forms.Form):
         input_formats=["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M"],
     )
 
+    def __init__(self, *args, tenant=None, **kwargs):
+        # Aceita o `tenant` passado por `_TenantFormView` (sem campos por tenant).
+        super().__init__(*args, **kwargs)
+
 
 class ListMemberForm(forms.Form):
     marketing_list = forms.ModelChoiceField(label="Lista", queryset=MarketingList.objects.none())

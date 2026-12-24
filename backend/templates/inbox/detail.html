@@ -62,21 +62,26 @@
 
       <section class="flex min-h-[70vh] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-card lg:h-[calc(100vh-10rem)]" aria-labelledby="titulo-conversa">
         <header class="flex flex-wrap items-start justify-between gap-2 border-b border-border px-3 py-2.5 sm:px-4">
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <a href="{% url 'inbox:conversation_list' %}" class="text-xs font-medium text-primary hover:underline lg:hidden">← Conversas</a>
-              <h1 id="titulo-conversa" class="truncate text-base font-semibold text-ink">{{ contact.full_name }}</h1>
-              {% include "components/data_display/status_badge.html" with label=conversation.get_status_display variant=conversation.status_variant %}
-              {% if conversation.ai_paused %}{% include "components/data_display/status_badge.html" with label="IA pausada" variant="warning" %}{% endif %}
-            </div>
-            <p class="mt-0.5 truncate text-[11px] text-muted">{{ contact.phone|default:"Sem telefone" }} · {{ conversation.channel.name }} · {% if conversation.assigned_to %}{{ conversation.assigned_to.full_name|default:conversation.assigned_to.email }}{% else %}Sem responsável{% endif %}</p>
-            {% if conversation.labels.all %}
-              <div class="mt-1 flex flex-wrap gap-1">
-                {% for link in conversation.labels.all %}
-                  <span class="inline-flex items-center gap-1 rounded-full bg-neutral-bg px-1.5 py-0.5 text-[10px] font-medium text-ink"><span class="size-1.5 rounded-full" style="background-color: {{ link.tag.color }}"></span>{{ link.tag.name }}</span>
-                {% endfor %}
+          <div class="flex min-w-0 gap-3">
+            {% include "components/data_display/avatar.html" with name=contact.full_name size="size-9" %}
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <a href="{% url 'inbox:conversation_list' %}" class="text-xs font-medium text-primary hover:underline lg:hidden">← Conversas</a>
+                <h1 id="titulo-conversa" class="truncate text-base font-semibold text-ink">{{ contact.full_name }}</h1>
+                {% include "components/data_display/status_badge.html" with label=conversation.get_status_display variant=conversation.status_variant %}
+                {% if conversation.ai_paused %}{% include "components/data_display/status_badge.html" with label="IA pausada" variant="warning" %}{% endif %}
               </div>
-            {% endif %}
+              <p class="mt-0.5 truncate text-[11px] text-muted">
+                {% if is_active_status %}<span class="font-medium text-accent">online</span> · {% endif %}{{ contact.phone|default:"Sem telefone" }} · {{ conversation.channel.name }} · {% if conversation.assigned_to %}{{ conversation.assigned_to.full_name|default:conversation.assigned_to.email }}{% else %}Sem responsável{% endif %}
+              </p>
+              {% if conversation.labels.all %}
+                <div class="mt-1 flex flex-wrap gap-1">
+                  {% for link in conversation.labels.all %}
+                    <span class="inline-flex items-center gap-1 rounded-full bg-neutral-bg px-1.5 py-0.5 text-[10px] font-medium text-ink"><span class="size-1.5 rounded-full" style="background-color: {{ link.tag.color }}"></span>{{ link.tag.name }}</span>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </div>
           </div>
           <div class="flex shrink-0 items-center gap-2">
             <p class="hidden text-[11px] text-muted sm:block">Actualização automática a cada {{ poll_interval_ms }} ms</p>
@@ -94,7 +99,7 @@
           </div>
         </header>
 
-        <div id="conversation-scroll" class="flex-1 overflow-y-auto bg-background/30 p-3 sm:p-4">
+        <div id="conversation-scroll" class="flex-1 overflow-y-auto bg-neutral-bg p-3 sm:p-4">
           {% include "inbox/_messages.html" %}
         </div>
 
@@ -103,11 +108,11 @@
             <form method="post" action="{% url 'inbox:conversation_send' conversation.public_id %}" class="border-t border-border bg-surface p-3">
               {% csrf_token %}
               <label for="{{ reply_form.body.id_for_label }}" class="sr-only">Mensagem</label>
-              {{ reply_form.body }}
-              <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
-                <p class="text-[11px] text-muted">Enviada pelo canal {{ conversation.channel.name }}.</p>
+              <div class="flex items-end gap-2 rounded-xl border border-border bg-surface px-3 py-2 focus-within:border-accent">
+                {{ reply_form.body }}
                 {% include "components/buttons/button.html" with label="Enviar" %}
               </div>
+              <p class="mt-1.5 text-[11px] text-muted">Enviada pelo canal {{ conversation.channel.name }}.</p>
             </form>
           {% else %}
             <div class="border-t border-border p-3 text-sm text-muted">A conversa está {{ conversation.get_status_display|lower }}. Reabre-a para voltar a responder.</div>

@@ -1,6 +1,7 @@
-﻿{% extends "base/dashboard_base.html" %}
+﻿{% extends "base/form_drawer.html" %}
+{% block drawer_label %}Nova base de conhecimento{% endblock %}
 {% block title %}Nova base de conhecimento — umclique{% endblock %}
-{% block content %}
+{% block drawer_content %}
   {% include "components/layout/page_intro.html" with title="Nova base de conhecimento" lead="Cria uma base para indexar documentos autorizados." %}
   <form method="post" class="max-w-2xl rounded-xl border border-border bg-surface p-6 shadow-card">
     {% csrf_token %}

@@ -1,19 +1,31 @@
-<div id="inbox-messages" class="space-y-4" hx-get="{% url 'inbox:conversation_messages' conversation.public_id %}" hx-trigger="every {{ poll_interval_ms }}ms" hx-swap="outerHTML">
+<div id="inbox-messages" class="space-y-3" hx-get="{% url 'inbox:conversation_messages' conversation.public_id %}" hx-trigger="every {{ poll_interval_ms }}ms" hx-swap="outerHTML">
   {% if timeline %}
     {% for item in timeline %}
       {% if item.kind == "message" %}
         {% with message=item.message %}
           <div class="flex {% if message.is_inbound %}justify-start{% else %}justify-end{% endif %}">
-            <div class="max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm {% if message.is_inbound %}bg-neutral-bg text-ink{% else %}bg-accent-light text-primary{% endif %}">
+            <div class="max-w-[85%] rounded-xl px-3.5 py-2 text-sm shadow-sm {% if message.is_inbound %}rounded-tl-sm border border-border bg-surface text-ink{% else %}rounded-tr-sm bg-accent-light text-primary{% endif %}">
               <p class="whitespace-pre-wrap break-words">{{ message.body|default:"[Mensagem sem texto]" }}</p>
               {% if message.media_url %}
                 <p class="mt-1 text-xs"><a href="{{ message.media_url }}" class="underline" target="_blank" rel="noopener noreferrer">Abrir anexo</a></p>
               {% endif %}
-              <div class="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted">
-                <span>{% if message.is_inbound %}{{ conversation.contact.full_name }}{% elif message.sender %}{{ message.sender.full_name|default:message.sender.email }}{% else %}Sistema{% endif %}</span>
-                <span>{{ message.created_at|date:"d/m/Y H:i" }}</span>
+              <div class="mt-1 flex flex-wrap items-center justify-end gap-1.5 text-[10px] text-muted">
+                {% if message.is_inbound %}
+                  <span class="font-medium text-ink">{{ conversation.contact.full_name }}</span>
+                {% elif message.sender %}
+                  <span>{{ message.sender.full_name|default:message.sender.email }}</span>
+                {% endif %}
+                <span class="tabular-nums">{{ message.created_at|date:"H:i" }}</span>
                 {% if not message.is_inbound %}
-                  {% include "components/data_display/status_badge.html" with label=message.get_status_display variant=message.status_variant %}
+                  {% if message.status == "failed" %}
+                    <span class="font-semibold text-danger" title="{{ message.get_status_display }}">✗</span>
+                  {% elif message.status == "read" %}
+                    <span class="font-semibold text-info" title="{{ message.get_status_display }}">✓✓</span>
+                  {% elif message.status == "delivered" %}
+                    <span class="font-semibold text-muted" title="{{ message.get_status_display }}">✓✓</span>
+                  {% else %}
+                    <span class="font-semibold text-muted" title="{{ message.get_status_display }}">✓</span>
+                  {% endif %}
                 {% endif %}
               </div>
               {% if message.status == "failed" and message.error_message %}
@@ -27,7 +39,7 @@
           <div class="rounded-xl border border-warning/40 bg-warning-bg px-3.5 py-2.5 text-sm text-ink">
             <p class="text-xs font-semibold uppercase tracking-wide text-warning">Nota interna</p>
             <p class="mt-1 whitespace-pre-wrap break-words">{{ note.body }}</p>
-            <p class="mt-1 text-[11px] text-muted">{% if note.author %}{{ note.author.full_name|default:note.author.email }}{% else %}Sistema{% endif %} · {{ note.created_at|date:"d/m/Y H:i" }}</p>
+            <p class="mt-1 text-[10px] text-muted">{% if note.author %}{{ note.author.full_name|default:note.author.email }}{% else %}Sistema{% endif %} · {{ note.created_at|date:"d/m/Y H:i" }}</p>
           </div>
         {% endwith %}
       {% endif %}

@@ -33,9 +33,9 @@ site ficaria sem CSS (503/404 em todos os estáticos).
 
 ## 0. Pré-requisitos
 
-- Servidor com Easypanel instalado (painel em `http://IP:3000`), portas 80/443 livres.
+- Servidor com Easypanel instalado (painel em `http://IP:3000` ou `https://easypanel.bomclique.com` via proxy), portas 80/443 livres.
 - Repositório no GitHub (público, ou token SSH configurado no Easypanel).
-- Domínio apontado para o IP do servidor (A record), ex. `app.seudominio.ao`.
+- Domínios apontados para o IP do servidor (registos A): `app.bomclique.com` (aplicação), `easypanel.bomclique.com` (painel) e `bomclique.com` (apex).
 
 ## 1. Gerar os segredos (no teu computador)
 
@@ -66,7 +66,7 @@ Guarda tudo num cofre — **nunca commits**.
 3. **Build** → **Dockerfile** → caminho: `infrastructure/docker/Dockerfile`
    (o argumento `REQUIREMENTS` já tem `production.txt` por omissão).
 4. **Environment** → colar o bloco da secção 6 abaixo.
-5. **Domains** → domínio `app.seudominio.ao`, **target port `8000`**, protocolo
+5. **Domains** → domínio `app.bomclique.com`, **target port `8000`**, protocolo
    interno `http`, HTTPS activo (resolver `letsencrypt`), marcar como primário.
 6. **Storage** → **Volume** em `/app/media` (uploads: anexos, imagens, exports —
    sem volume, os ficheiros perdem-se no redeploy).
@@ -100,20 +100,20 @@ os valores `<...>`:
 # --- Obrigatórios (a app falha sem eles) -------------------------------------
 DJANGO_SETTINGS_MODULE=config.settings.production
 DJANGO_SECRET_KEY=<openssl rand -hex 32>
-DJANGO_ALLOWED_HOSTS=app.seudominio.ao
-DJANGO_CSRF_TRUSTED_ORIGINS=https://app.seudominio.ao
-PUBLIC_BASE_URL=https://app.seudominio.ao
+DJANGO_ALLOWED_HOSTS=app.bomclique.com
+DJANGO_CSRF_TRUSTED_ORIGINS=https://app.bomclique.com
+PUBLIC_BASE_URL=https://app.bomclique.com
 DATABASE_URL=postgresql://<user>:<password>@db:5432/<database>
 REDIS_URL=redis://:<password>@redis:6379/0
 CELERY_BROKER_URL=redis://:<password>@redis:6379/1
 
 # --- Email SMTP (sem isto, convites e confirmações não são enviados) ---------
-EMAIL_HOST=smtp.seudominio.ao
+EMAIL_HOST=smtp.bomclique.com
 EMAIL_PORT=587
 EMAIL_HOST_USER=<utilizador>
 EMAIL_HOST_PASSWORD=<password>
 EMAIL_USE_TLS=true
-DEFAULT_FROM_EMAIL=umclique <no-reply@seudominio.ao>
+DEFAULT_FROM_EMAIL=umclique <no-reply@bomclique.com>
 
 # --- Recomendados ------------------------------------------------------------
 WHATSAPP_ENCRYPTION_KEY=<chave Fernet>
@@ -125,7 +125,7 @@ No serviço **web**, define também:
 ```dotenv
 RUN_DJANGO_SETUP=true
 AUTO_MIGRATE=true
-DJANGO_SUPERUSER_EMAIL=admin@seudominio.ao
+DJANGO_SUPERUSER_EMAIL=admin@bomclique.com
 DJANGO_SUPERUSER_PASSWORD=<password-forte>
 DJANGO_SUPERUSER_FULL_NAME=Superadmin
 ```
@@ -153,9 +153,9 @@ Notas:
 ## 6. Verificar o arranque
 
 ```powershell
-Invoke-WebRequest -Uri "https://app.seudominio.ao/health/" -UseBasicParsing
+Invoke-WebRequest -Uri "https://app.bomclique.com/health/" -UseBasicParsing
 # {"status":"ok"|"degraded","db":"ok","redis":"ok","celery":"ok"}
-Invoke-WebRequest -Uri "https://app.seudominio.ao/auth/login/" -UseBasicParsing   # 200
+Invoke-WebRequest -Uri "https://app.bomclique.com/auth/login/" -UseBasicParsing   # 200
 ```
 
 - `degraded` → worker Celery ainda não respondeu (arranca o `worker`).
@@ -166,7 +166,7 @@ Invoke-WebRequest -Uri "https://app.seudominio.ao/auth/login/" -UseBasicParsing 
 
 ## 7. Webhooks (WhatsApp/Meta)
 
-- Endpoint: `https://app.seudominio.ao/webhooks/meta/whatsapp/`
+- Endpoint: `https://app.bomclique.com/webhooks/meta/whatsapp/`
   (o `webhooks/evolution/` para Evolution API).
 - Configurar `META_WEBHOOK_VERIFY_TOKEN` e `META_APP_SECRET` no Environment e
   registar o webhook no Meta App Developer. `web` público + `beat` activo são

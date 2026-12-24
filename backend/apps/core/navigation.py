@@ -14,6 +14,9 @@ class NavItem:
     icon: str
     permission: str | None = None
     active_prefix: str | None = None
+    # Itens com `topbar=True` aparecem no menu superior (dropdown "Organização"),
+    # não na barra lateral.
+    topbar: bool = False
 
 
 NAVIGATION = [
@@ -42,8 +45,14 @@ NAVIGATION = [
         "templates.view",
         active_prefix="whatsapp:",
     ),
-    NavItem("Organização", "organizations:settings", "building-2", "tenant.view"),
-    NavItem("Equipa", "organizations:team", "user-round", "members.view"),
+    NavItem(
+        "Organização",
+        "organizations:settings",
+        "building-2",
+        "tenant.view",
+        topbar=True,
+    ),
+    NavItem("Equipa", "organizations:team", "user-round", "members.view", topbar=True),
     NavItem("Notificações", "notifications:list", "bell"),
     NavItem(
         "Automações",
@@ -97,11 +106,13 @@ NAVIGATION = [
 ]
 
 
-def visible_navigation(request) -> list[dict]:
-    """Itens que o utilizador pode abrir. Esconder é só UI — a view valida a permissão de novo."""
+def _visible_items(request, *, topbar: bool = False) -> list[dict]:
+    """Itens do menu que o utilizador pode abrir. Esconder é só UI — a view valida de novo."""
     current = request.resolver_match.view_name if request.resolver_match else ""
     items = []
     for item in NAVIGATION:
+        if item.topbar != topbar:
+            continue
         if item.permission == "cs.team":
             if not (
                 getattr(request.user, "is_platform_admin", False)
@@ -124,3 +135,13 @@ def visible_navigation(request) -> list[dict]:
             }
         )
     return items
+
+
+def visible_navigation(request) -> list[dict]:
+    """Itens da barra lateral (sem os itens do menu superior)."""
+    return _visible_items(request, topbar=False)
+
+
+def visible_topbar_navigation(request) -> list[dict]:
+    """Itens do menu superior — dropdown "Organização" (configurações e equipa)."""
+    return _visible_items(request, topbar=True)

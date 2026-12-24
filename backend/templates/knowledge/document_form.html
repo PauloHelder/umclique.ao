@@ -1,6 +1,7 @@
-﻿{% extends "base/dashboard_base.html" %}
+﻿{% extends "base/form_drawer.html" %}
+{% block drawer_label %}Novo documento{% endblock %}
 {% block title %}Novo documento — umclique{% endblock %}
-{% block content %}
+{% block drawer_content %}
   {% include "components/layout/page_intro.html" with title="Novo documento" lead="Carrega conteúdo para a base de conhecimento." breadcrumbs=breadcrumbs back_url=back_url back_label=back_label %}
   <p class="mb-4 text-sm text-muted">Base: <strong>{{ kb.name }}</strong></p>
   <form method="post" enctype="multipart/form-data" class="max-w-3xl rounded-xl border border-border bg-surface p-6 shadow-card">
