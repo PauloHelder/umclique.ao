@@ -1975,3 +1975,41 @@ def test_account_sync_result_e_parsed_webhook_utilizaveis():
     assert parsed.event_type == "unknown"
     assert EvolutionProvider().key == "evolution_api"
     assert MetaCloudProvider().key == "meta_cloud"
+
+
+def test_request_json_envia_user_agent_proprio_e_nao_python_urllib(monkeypatch):
+    """Regressao Cloudflare error1010: o UA por omissao do urllib (`Python-urllib`)
+    e bloqueado pelo Browser Integrity Check/regras de bots; enviamos um UA proprio."""
+    import urllib.request as urllib_request
+
+    captured = {}
+
+    class FakeResponse:
+        status = 200
+
+        def read(self):
+            return b'{"ok": true}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(request, timeout=None):
+        captured["user_agent"] = request.get_header("User-agent")
+        captured["apikey"] = request.get_header("Apikey")
+        return FakeResponse()
+
+    monkeypatch.setattr(urllib_request, "urlopen", fake_urlopen)
+
+    response = http.request_json(
+        "GET",
+        "https://evolution.example/instance/fetchInstances",
+        headers={"apikey": "segredo-do-canal"},
+    )
+
+    assert response.status_code == 200
+    assert captured["user_agent"] == http.DEFAULT_USER_AGENT
+    assert "Python-urllib" not in captured["user_agent"]
+    assert captured["apikey"] == "segredo-do-canal"

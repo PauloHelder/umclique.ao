@@ -13,6 +13,12 @@ from django.conf import settings
 
 from .base import ProviderRequestError
 
+# User-Agent explícito: por omissão o urllib envia `Python-urllib/x.y`, que o
+# Cloudflare bloqueia com HTTP 403 (error1010 "Access denied") em zonas com
+# Browser Integrity Check ou regras contra bots. Um UA próprio e identificável
+# evita o bloqueio sem imitarmos um browser.
+DEFAULT_USER_AGENT = "umclique/1.0 (+https://app.bomclique.com)"
+
 
 class HttpResponseData:
     def __init__(self, status_code: int, data, text: str = ""):
@@ -75,7 +81,11 @@ def request_json(
         if filtered:
             separator = "&" if "?" in url else "?"
             url = f"{url}{separator}{urllib.parse.urlencode(filtered)}"
-    request_headers = {"Accept": "application/json", **(headers or {})}
+    request_headers = {
+        "Accept": "application/json",
+        "User-Agent": DEFAULT_USER_AGENT,
+        **(headers or {}),
+    }
     body = None
     if json_body is not None:
         body = json.dumps(json_body).encode("utf-8")

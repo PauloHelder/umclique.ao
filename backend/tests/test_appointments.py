@@ -1,5 +1,5 @@
 ﻿import json
-from datetime import timedelta
+from datetime import time, timedelta
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -447,7 +447,19 @@ def test_scan_due_reminders_agenda_tarefas(workspace, monkeypatch):
     serv = make_service(workspace)
     now = timezone.now()
     start = now + timedelta(hours=2)
-    make_availability(workspace, prof, weekday=start.weekday(), start="00:00", end="23:59")
+    # Teste determinístico, independente da hora local:
+    #  - as regras de disponibilidade não atravessam a meia-noite local, por isso
+    #    a marcação (30 min) tem de terminar no mesmo dia local;
+    #  - o weekday tem de ser o local (não o UTC), que é o que o serviço valida.
+    while timezone.localtime(start).time() >= time(22, 0):
+        start += timedelta(minutes=15)
+    make_availability(
+        workspace,
+        prof,
+        weekday=timezone.localtime(start).weekday(),
+        start="00:00",
+        end="23:59",
+    )
     appointment = services.create_appointment(
         tenant=workspace.tenant,
         actor=workspace.owner,
