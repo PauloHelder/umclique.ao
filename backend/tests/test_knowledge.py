@@ -308,3 +308,78 @@ def test_real_embedding_provider_returns_vector(workspace, monkeypatch):
     with override_settings(AI_PROVIDER_SIMULATE=False):
         vector = generate_embedding(model_configuration=configuration, text="autorizado")
     assert vector == [0.25, -0.5, 0.75]
+
+
+# --- Comando de reindexacao (embeddings por organizacao) --------------------
+
+
+def test_comando_reindex_knowledge_reprocessa_so_o_tenant_indicado(
+    workspace, other_workspace
+):
+    from django.core.management import call_command
+
+    kb = services.create_knowledge_base(
+        tenant=workspace.tenant, actor=workspace.owner, name="FAQ reindex"
+    )
+    document = services.create_document(
+        tenant=workspace.tenant,
+        actor=workspace.owner,
+        knowledge_base=kb,
+        title="Horario",
+        source_type="text",
+        content_text="Abrimos de segunda a sexta das 08:00 as 17:00.",
+    )
+    other_kb = services.create_knowledge_base(
+        tenant=other_workspace.tenant, actor=other_workspace.owner, name="FAQ B"
+    )
+    other_document = services.create_document(
+        tenant=other_workspace.tenant,
+        actor=other_workspace.owner,
+        knowledge_base=other_kb,
+        title="Outro tenant",
+        source_type="text",
+        content_text="Conteudo que nao deve ser tocado.",
+    )
+
+    out = io.StringIO()
+    call_command(
+        "reindex_knowledge", "--tenant", str(workspace.tenant.pk), stdout=out
+    )
+
+    assert "[ok] Horario" in out.getvalue()
+    assert "Reindexacao concluida" in out.getvalue()
+    with tenant_context(workspace.tenant):
+        document.refresh_from_db()
+        assert document.processing_status == KnowledgeDocument.ProcessingStatus.READY
+        assert document.chunk_count >= 1
+    with tenant_context(other_workspace.tenant):
+        other_document.refresh_from_db()
+        assert other_document.processing_status != KnowledgeDocument.ProcessingStatus.READY
+
+
+def test_comando_reindex_falha_com_erro_claro_sem_provider_de_embeddings(workspace):
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    kb = services.create_knowledge_base(
+        tenant=workspace.tenant, actor=workspace.owner, name="FAQ erro"
+    )
+    document = services.create_document(
+        tenant=workspace.tenant,
+        actor=workspace.owner,
+        knowledge_base=kb,
+        title="Preco",
+        source_type="text",
+        content_text="A consulta geral custa 5000 Kz.",
+    )
+
+    # Producao real (sem simulacao) e sem provider configurado: falha com aviso claro.
+    with override_settings(AI_PROVIDER_SIMULATE=False), pytest.raises(CommandError):
+        call_command(
+            "reindex_knowledge", stdout=io.StringIO(), stderr=io.StringIO()
+        )
+
+    with tenant_context(workspace.tenant):
+        document.refresh_from_db()
+        assert document.processing_status == KnowledgeDocument.ProcessingStatus.FAILED
+        assert "provider de embeddings" in document.error_message
