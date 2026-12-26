@@ -203,8 +203,21 @@ def generate_reply(*, model_configuration, agent, query, context_chunks):
     except urllib.error.HTTPError as exc:
         # Nao logar nem devolver o corpo HTTP, que pode conter dados ou segredos.
         raise LLMProviderError(f"Provider LLM devolveu HTTP {exc.code}.") from None
-    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-        raise LLMProviderError("Nao foi possivel contactar o provider LLM.") from exc
+    except json.JSONDecodeError:
+        raise LLMProviderError(
+            "Provider LLM devolveu resposta nao-JSON - verifica a URL base do agente "
+            "(tem de apontar para a API e nao para uma pagina web)."
+        ) from None
+    except urllib.error.URLError as exc:
+        host = urllib.parse.urlparse(url).hostname or "rede/DNS"
+        reason = str(getattr(exc, "reason", "") or exc)[:120]
+        raise LLMProviderError(
+            f"Nao foi possivel contactar o provider LLM ({host}): {reason}"
+        ) from None
+    except (TimeoutError, OSError) as exc:
+        raise LLMProviderError(
+            f"Falha de rede ao contactar o provider LLM ({type(exc).__name__})."
+        ) from None
 
     provider = _chat_provider(model_configuration, agent)
     if provider == "ollama":
@@ -317,8 +330,21 @@ def generate_embedding(*, model_configuration, text):
             result = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         raise LLMProviderError(f"Provider de embeddings devolveu HTTP {exc.code}.") from None
-    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-        raise LLMProviderError("Nao foi possivel contactar o provider de embeddings.") from exc
+    except json.JSONDecodeError:
+        raise LLMProviderError(
+            "Provider de embeddings devolveu resposta nao-JSON - verifica a URL base "
+            "(tem de apontar para a API e nao para uma pagina web)."
+        ) from None
+    except urllib.error.URLError as exc:
+        host = urllib.parse.urlparse(url).hostname or "rede/DNS"
+        reason = str(getattr(exc, "reason", "") or exc)[:120]
+        raise LLMProviderError(
+            f"Nao foi possivel contactar o provider de embeddings ({host}): {reason}"
+        ) from None
+    except (TimeoutError, OSError) as exc:
+        raise LLMProviderError(
+            f"Falha de rede ao contactar o provider de embeddings ({type(exc).__name__})."
+        ) from None
 
     if provider == "ollama":
         embeddings = result.get("embeddings") or []

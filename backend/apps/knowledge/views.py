@@ -1,4 +1,7 @@
-﻿from django.contrib import messages
+﻿import time
+
+from django.conf import settings
+from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -8,7 +11,7 @@ from django.views.generic import TemplateView
 from apps.organizations.mixins import TenantPermissionRequiredMixin
 from apps.organizations.permissions import has_permission
 
-from . import services
+from . import providers, services
 from .forms import (
     AIAgentForm,
     AIEmbeddingConfigurationForm,
@@ -241,6 +244,104 @@ class AIAgentUpdateView(TenantPermissionRequiredMixin, View):
             )
         messages.success(request, "Agente de IA actualizado.")
         return redirect("knowledge:home")
+
+
+# --- Testes de ligação (provider de chat e embeddings) -----------------------
+
+
+def _chat_provider_and_model(agent, model_config):
+    if agent.chat_provider and agent.chat_provider != AIAgent.ChatProvider.LEGACY:
+        return str(agent.chat_provider), str(agent.chat_model or "—")
+    provider = str(getattr(model_config, "provider", "—")) if model_config else "—"
+    model = str(getattr(model_config, "model", "—")) if model_config else "—"
+    return provider, model
+
+
+class AIAgentTestConnectionView(TenantPermissionRequiredMixin, View):
+    """Um pedido real mínimo ao provider de chat do agente (não guarda nada)."""
+
+    permission_key = "ai_agents.manage"
+    http_method_names = ["post"]
+
+    def post(self, request, public_id):
+        agent = get_object_or_404(
+            AIAgent.objects.filter(tenant=request.tenant), public_id=public_id
+        )
+        model_config = agent.model_configuration or services.get_default_model_configuration()
+        provider, model = _chat_provider_and_model(agent, model_config)
+        started = time.monotonic()
+        try:
+            result = providers.generate_reply(
+                model_configuration=model_config,
+                agent=agent,
+                query="Responde apenas com: OK",
+                context_chunks=[],
+            )
+        except ValidationError as exc:
+            error = " ".join(getattr(exc, "messages", None) or [str(exc)])
+            messages.error(
+                request,
+                f"Teste de ligação falhou — {provider} · {model}: {error}",
+            )
+        else:
+            latency_ms = int((time.monotonic() - started) * 1000)
+            note = (
+                " · modo simulado (sem chamada real)"
+                if getattr(settings, "AI_PROVIDER_SIMULATE", False)
+                else ""
+            )
+            answer = str(result.get("text") or "")[:60]
+            messages.success(
+                request,
+                f"Ligação OK — {provider} · {model} · {latency_ms} ms{note}. "
+                f"Resposta: {answer or '—'}",
+            )
+        return redirect("knowledge:agent_detail", public_id=agent.public_id)
+
+
+class AIEmbeddingTestView(TenantPermissionRequiredMixin, View):
+    """Teste real ao provider de embeddings guardado desta organização."""
+
+    permission_key = "ai_agents.manage"
+    http_method_names = ["post"]
+
+    def post(self, request):
+        tenant = request.tenant
+        config = services._resolve_embedding_configuration(tenant)
+        if config is None:
+            messages.error(
+                request,
+                "Configura primeiro o provider de embeddings e clica em Guardar.",
+            )
+            return redirect("knowledge:embedding_config")
+        provider = str(getattr(config, "provider", "—"))
+        model = str(
+            getattr(config, "model", "") or getattr(config, "embedding_model", "") or "—"
+        )
+        started = time.monotonic()
+        try:
+            if getattr(settings, "AI_PROVIDER_SIMULATE", False):
+                vector = services.embed_text("teste de ligacao do umclique")
+                note = " · modo simulado (sem chamada real)"
+            else:
+                vector = providers.generate_embedding(
+                    model_configuration=config, text="teste de ligacao do umclique"
+                )
+                note = ""
+        except ValidationError as exc:
+            error = " ".join(getattr(exc, "messages", None) or [str(exc)])
+            messages.error(
+                request,
+                f"Teste de embeddings falhou — {provider} · {model}: {error}",
+            )
+        else:
+            latency_ms = int((time.monotonic() - started) * 1000)
+            messages.success(
+                request,
+                f"Ligação OK — {provider} · {model} · {len(vector)} dimensões · "
+                f"{latency_ms} ms{note}",
+            )
+        return redirect("knowledge:embedding_config")
 
 
 class AIEmbeddingConfigurationView(TenantPermissionRequiredMixin, View):

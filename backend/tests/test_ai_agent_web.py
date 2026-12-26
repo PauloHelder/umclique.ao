@@ -204,3 +204,128 @@ def test_agent_api_accepts_provider_and_never_returns_api_key(api_client, worksp
     with tenant_context(workspace.tenant):
         agent = AIAgent.objects.get(public_id=body["public_id"])
     assert agent.chat_api_key == "api-secret-tenant"
+
+
+
+
+# --- Botoes "Testar ligacao" (chat do agente e embeddings) ------------------
+
+
+def test_botao_testar_ligacao_do_agente_valida_provider_e_chave(
+    client, workspace, monkeypatch
+):
+    from apps.knowledge import providers as knowledge_providers
+
+    kb = create_knowledge_base(
+        tenant=workspace.tenant, actor=workspace.owner, name="FAQ teste ligacao"
+    )
+    agent = create_agent(
+        tenant=workspace.tenant,
+        actor=workspace.owner,
+        name="Agente Teste Ligacao",
+        knowledge_base_ids=[kb.pk],
+        chat_provider=AIAgent.ChatProvider.OPENAI,
+        chat_model="gpt-4o-mini",
+        chat_api_key="sk-teste-invalida",
+    )
+    open_session(client, workspace.owner, workspace)
+    url = reverse("knowledge:agent_test_connection", args=[agent.public_id])
+
+    # Caminho de sucesso.
+    monkeypatch.setattr(
+        knowledge_providers,
+        "generate_reply",
+        lambda **kwargs: {"text": "OK", "prompt_tokens": 1, "completion_tokens": 1},
+    )
+    ok = client.post(url, follow=True)
+    assert ok.status_code == 200
+    html = ok.content.decode()
+    assert "Ligação OK" in html
+    assert "gpt-4o-mini" in html
+
+    # Caminho de falha do provider (ex.: 401) sem rebentar.
+    def failing(**kwargs):
+        raise knowledge_providers.LLMProviderError("chave recusada pelo provider")
+
+    monkeypatch.setattr(knowledge_providers, "generate_reply", failing)
+    bad = client.post(url, follow=True)
+    assert bad.status_code == 200
+    html = bad.content.decode()
+    assert "Teste de ligação falhou" in html
+    assert "chave recusada pelo provider" in html
+    # A chave nunca aparece na página.
+    assert "sk-teste-invalida" not in html
+
+
+def test_botao_testar_ligacao_do_agente_exige_permissao(client, workspace):
+    from tests.factories import add_user_to
+
+    kb = create_knowledge_base(
+        tenant=workspace.tenant, actor=workspace.owner, name="FAQ permissao"
+    )
+    agent = create_agent(
+        tenant=workspace.tenant,
+        actor=workspace.owner,
+        name="Agente Protegido",
+        knowledge_base_ids=[kb.pk],
+        chat_provider=AIAgent.ChatProvider.OPENAI,
+        chat_model="gpt-4o-mini",
+        chat_api_key="sk-teste",
+    )
+    viewer = add_user_to(workspace, "analyst-ligacao@x.ao", "analyst")
+    open_session(client, viewer.user, workspace)
+
+    response = client.post(
+        reverse("knowledge:agent_test_connection", args=[agent.public_id])
+    )
+
+    assert response.status_code == 403
+
+
+def test_botao_testar_embeddings_valida_configuracao_guardada(
+    client, workspace, monkeypatch
+):
+    from django.test import override_settings
+
+    from apps.knowledge import providers as knowledge_providers
+
+    save_embedding_configuration(
+        tenant=workspace.tenant,
+        actor=workspace.owner,
+        provider="gemini",
+        model="gemini-embedding-001",
+        base_url="",
+        api_key="chave-google-de-teste",
+    )
+    open_session(client, workspace.owner, workspace)
+    url = reverse("knowledge:embedding_test")
+
+    # Ramo real (produção): chamada HTTP falsa bem-sucedida.
+    with override_settings(AI_PROVIDER_SIMULATE=False):
+        monkeypatch.setattr(
+            knowledge_providers,
+            "generate_embedding",
+            lambda **kwargs: [0.1, 0.2, 0.3],
+        )
+        ok = client.post(url, follow=True)
+    html = ok.content.decode()
+    assert "Ligação OK" in html
+    assert "gemini-embedding-001" in html
+    assert "3 dimensões" in html
+    assert "chave-google-de-teste" not in html
+
+    # Ramo de falha do provider.
+    def failing(**kwargs):
+        raise knowledge_providers.LLMProviderError(
+            "Nao foi possivel contactar o provider de embeddings "
+            "(generativelanguage.googleapis.com): timeout"
+        )
+
+    with override_settings(AI_PROVIDER_SIMULATE=False):
+        monkeypatch.setattr(knowledge_providers, "generate_embedding", failing)
+        bad = client.post(url, follow=True)
+    assert "Teste de embeddings falhou" in bad.content.decode()
+
+    # Modo simulado (desenvolvimento/testes): sem chamada real, aviso visível.
+    sim = client.post(url, follow=True)
+    assert "modo simulado" in sim.content.decode()

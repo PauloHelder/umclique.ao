@@ -20,7 +20,14 @@
     </div>
     <div class="mt-6 flex items-center justify-between gap-3">
       <a href="{% url 'knowledge:home' %}" class="text-sm font-medium text-muted hover:underline">Cancelar</a>
-      {% include "components/buttons/button.html" with label="Guardar embeddings" %}
+      <div class="flex flex-wrap items-center gap-2">
+        <form method="post" action="{% url 'knowledge:embedding_test' %}">
+          {% csrf_token %}
+          <button type="submit" class="rounded-lg border border-border bg-surface px-4 py-2.5 text-sm font-medium text-primary hover:bg-accent-light">Testar ligação</button>
+        </form>
+        {% include "components/buttons/button.html" with label="Guardar embeddings" %}
+      </div>
     </div>
+    <p class="mt-2 text-xs text-muted">O teste usa a configuração <strong>guardada</strong> — guarda primeiro e depois testa. Em modo simulado (desenvolvimento) não faz chamada real.</p>
   </form>
 {% endblock %}
